@@ -122,7 +122,7 @@ Template sensors used by the pop-up. Each is "on"/non-zero only when action is n
 
 ### Choosing the lights
 
-The lights covered by the checklist and scripts are chosen by the user in the HA UI with the label **`Bedtime lights`** (`label_id: bedtime_lights`, created during implementation). Template: `label_entities('bedtime_lights') | select('match', 'light\\.')`. Adding/removing the label takes effect immediately; no YAML change. The existing `lights` label is not reused.
+The lights covered by the checklist and scripts are chosen by the user in the HA UI with the label **`Bedtime lights`** (`label_id: bedtime_lights`, created during implementation). Template: `label_entities('bedtime_lights') | select('match', 'light\.')`. Adding/removing the label takes effect immediately; no YAML change. The existing `lights` label is not reused.
 
 ## Unit 5 — Scripts
 
