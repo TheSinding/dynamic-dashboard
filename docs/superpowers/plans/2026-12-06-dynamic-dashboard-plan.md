@@ -5,7 +5,9 @@ Spec: `docs/superpowers/specs/2026-12-06-dynamic-dashboard-design.md`
 ## Conventions
 
 - All HA config lives in `packages/dynamic_dashboard/` in this repo; dashboard in `dashboards/hallway.yaml`.
-- Deploy = copy `packages/dynamic_dashboard/` to `/config/packages/dynamic_dashboard/` (method chosen in Task 0), then **Developer tools → YAML → Check configuration**, then reload the affected domain (template / input_* / script / automation). Full restart only where noted.
+- Repo: public `github.com/TheSinding/dynamic-dashboard`. Tasks tracked as GitHub issues.
+- Deploy = `git -C /config/dynamic-dashboard pull` (SSH / Terminal add-on), then **Developer tools → YAML → Check configuration**, then reload the affected domain (template / input_* / script / automation). Full restart only where noted.
+- Public repo: never commit secrets, tokens, coordinates or VINs.
 - Every template is first evaluated against live state (`ha_eval_template` or Developer tools → Template) before it is committed.
 - One commit per task. A task is done only when its **Verify** step passes.
 - Entity IDs are taken from the spec; if one differs in HA, fix it in the file and note it in the commit.
@@ -14,16 +16,17 @@ Spec: `docs/superpowers/specs/2026-12-06-dynamic-dashboard-design.md`
 
 ## Task 0 — Deploy path & packages
 
-1. Pick deploy method (user): Samba share, File editor / Studio Code Server add-on, or Git pull add-on pointed at this repo.
-2. Ensure `configuration.yaml` has:
-   ```yaml
-   homeassistant:
-     packages: !include_dir_named packages
-   ```
-   (merge with an existing `homeassistant:` block if present). Restart once.
-3. Create repo skeleton: `packages/dynamic_dashboard/`, `dashboards/`, `README.md` (deploy steps).
+Not the official Git pull add-on (it replaces all of `/config`).
 
-**Verify:** config check passes; restart OK; an empty `packages/dynamic_dashboard/helpers.yaml` loads without errors.
+1. Create repo skeleton: `packages/dynamic_dashboard/`, `dashboards/`, `README.md` (deploy steps). Push.
+2. On HA (SSH / Terminal add-on): `git clone https://github.com/TheSinding/dynamic-dashboard /config/dynamic-dashboard`.
+3. Read current `configuration.yaml`. Add the package without disturbing existing ones:
+   - no existing packages → `homeassistant: { packages: !include_dir_named dynamic-dashboard/packages }`
+   - existing packages dir → add a single named package pointing at `dynamic-dashboard/packages/dynamic_dashboard` instead.
+   Restart once.
+4. Optional: check whether `git` exists in the HA core container; if yes add `shell_command.dynamic_dashboard_pull` so updates can be pulled from the UI.
+
+**Verify:** config check passes; restart OK; an empty `packages/dynamic_dashboard/helpers.yaml` loads without errors; `git pull` updates the clone.
 
 ## Task 1 — Helpers & label
 
@@ -133,7 +136,6 @@ Bubble Card pop-ups:
 
 ## Open items (resolve during tasks)
 
-- Task 0: deploy method.
 - Task 1: which lights get the `Bedtime lights` label (user).
 - Task 2: location of `binary_sensor.0x000d6f0014bbef68_occupancy`.
 - Task 6: which downstairs media players are real vs duplicates.
