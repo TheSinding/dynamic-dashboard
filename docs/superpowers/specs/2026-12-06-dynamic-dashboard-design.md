@@ -113,12 +113,16 @@ Template sensors used by the pop-up. Each is "on"/non-zero only when action is n
 
 | Entity | Meaning |
 |---|---|
-| `sensor.bedtime_lights_on` | count of on lights in ground_floor + basement floors; attribute `entities` |
+| `sensor.bedtime_lights_on` | count of on lights labelled `bedtime_lights`; attribute `entities` |
 | `binary_sensor.bedtime_car_needs_plug` | car `home`, not plugged, battery < `input_number.car_plug_threshold` (default 50) |
 | `binary_sensor.bedtime_car_unsecured` | car `home` and not `secured` |
 | `sensor.bedtime_doors_open` | count of open: front, basement, conservatory, garage door contacts; attribute `entities` |
 | `sensor.bedtime_media_on` | count of downstairs TVs/speakers not `off`/`idle`/`standby`/`unavailable`; attribute `entities` |
 | `binary_sensor.bedtime_all_clear` | all of the above are zero/off |
+
+### Choosing the lights
+
+The lights covered by the checklist and scripts are chosen by the user in the HA UI with the label **`Bedtime lights`** (`label_id: bedtime_lights`, created during implementation). Template: `label_entities('bedtime_lights') | select('match', 'light\\.')`. Adding/removing the label takes effect immediately; no YAML change. The existing `lights` label is not reused.
 
 ## Unit 5 — Scripts
 
@@ -168,6 +172,8 @@ Action buttons pinned at bottom (per context)
 Rules: car card only when `car_context == home`; ETA banner in every context when `heading_home`.
 
 ## Helpers (new)
+
+- Label `bedtime_lights` ("Bedtime lights")
 
 - `input_select.house_context_override`: `auto`, `morning`, `daytime`, `evening`, `leaving`, `arriving`, `away`, `bedtime`
 - `input_boolean.bedtime_snoozed`
