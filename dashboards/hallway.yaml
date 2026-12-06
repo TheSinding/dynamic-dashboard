@@ -1,0 +1,11 @@
+title: Hallway
+views:
+  - title: Hallway
+    path: hallway
+    type: sections
+    max_columns: 1
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            content: "Dynamic dashboard — skeleton (Task 0)"

@@ -19,19 +19,22 @@ A single Home Assistant dashboard for the hallway wall tablet (Samsung SM-T510, 
 Logic lives in Home Assistant (template sensors, helpers, scripts, automations) in one package. The dashboard is a thin view that shows/hides cards based on those entities. This keeps logic testable, reusable by automations, and light on the old tablet. A future custom frontend can reuse the same entities unchanged.
 
 ```
-packages/dynamic_dashboard/
-  helpers.yaml        input_boolean / input_number / input_select
-  presence.yaml       binary_sensor.downstairs_presence
-  house_context.yaml  sensor.house_context
-  car_context.yaml    sensor.car_context (+ car mapping block)
-  checks.yaml         bedtime checklist sensors
-  scripts.yaml        good_night, downstairs_lights_off, bedtime_snooze, dashboard_chime
-  automations.yaml    fast car polling, chime, car-plug reminder flag
+ha/
+  input_boolean/ input_number/ input_select/   helpers
+  template/presence.yaml       binary_sensor.downstairs_presence
+  template/house_context.yaml  sensor.house_context
+  template/car_context.yaml    sensor.car_context (+ car mapping block)
+  template/checks.yaml         bedtime checklist sensors
+  script/*.yaml                good_night, downstairs_lights_off, bedtime_snooze, dashboard_chime
+  automation/*.yaml            fast car polling, snooze reset, chime, car-plug reminder
 dashboards/
-  hallway.yaml        Lovelace dashboard (sections view, portrait)
+  hallway.yaml                 YAML-mode Lovelace dashboard (sections view, portrait)
+install/
+  dynamic_dashboard.yaml       stub package, copied once to /config/packages/
+  configuration_snippet.yaml   lovelace dashboard registration, added once
 ```
 
-The repo is the source of truth; files are deployed to `/config/packages/dynamic_dashboard/` and the dashboard is created in storage mode from `dashboards/hallway.yaml`.
+The repo is the source of truth. It is cloned to `/config/dynamic-dashboard`; a one-time stub package in `/config/packages/` includes `ha/<domain>/` folders (the existing `!include_dir_named packages/` does not follow symlinks and would treat the dashboard file as a package). The dashboard is YAML mode, read directly from the clone, so `git pull` updates everything.
 
 ## Unit 1 — Downstairs presence
 
