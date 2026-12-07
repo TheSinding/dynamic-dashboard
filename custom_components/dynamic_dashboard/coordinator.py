@@ -11,12 +11,21 @@ from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import convert
 from homeassistant.util import dt as dt_util
 
 from . import const, engine
 
 _LOGGER = logging.getLogger(__name__)
 _MISSING = engine.EntitySnapshot(STATE_UNAVAILABLE, datetime.fromtimestamp(0, UTC))
+_FAST_POLL_KEYS = (
+    const.CONF_CAR_TRACKER,
+    const.CONF_CAR_SPEED,
+    const.CONF_CAR_NAV_ETA,
+    const.CONF_CAR_NAV_DISTANCE,
+    const.CONF_CAR_TRAFFIC_DELAY,
+    const.CONF_CAR_ROUTE,
+)
 _SOURCE_KEYS = (
     const.CONF_PERSONS,
     const.CONF_PRESENCE_SENSORS,
@@ -58,7 +67,7 @@ type DashboardEntry = ConfigEntry[DashboardCoordinator]
 
 
 class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
-    """Re-evaluate on source changes and the minute tick, without polling sources."""
+    """Re-evaluate on source changes and handle periodic dashboard work."""
 
     def __init__(self, hass: HomeAssistant, entry: DashboardEntry) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=const.DOMAIN, always_update=False)
@@ -70,6 +79,7 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         self._car_arrived_at: datetime | None = None
         self._reminder_dismissed_at: datetime | None = None
         options = const.DEFAULTS | self._options
+        self._fast_polling = bool(options[const.CONF_FAST_POLLING])
         self._plug_threshold = cast(float, options[const.CONF_PLUG_THRESHOLD])
         self._reminder_delay = cast(int, options[const.CONF_PLUG_REMINDER_DELAY])
         self._house_options = engine.Options(
@@ -102,8 +112,28 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
             )
         )
         entry.async_on_unload(
-            async_track_time_interval(self.hass, self.async_recompute, timedelta(minutes=1))
+            async_track_time_interval(self.hass, self._async_minute_tick, timedelta(minutes=1))
         )
+
+    @callback
+    def _async_minute_tick(self, _now: datetime) -> None:
+        self.async_recompute()
+        car = self.data.car
+        if not self._fast_polling or car is None or car.state == engine.CAR_HOME:
+            return
+
+        online = self._snapshot(self._options.get(const.CONF_CAR_ONLINE))
+        speed = self._snapshot(self._options.get(const.CONF_CAR_SPEED))
+        value = convert(speed.state, float) if speed is not None else None
+        if (online is not None and online.state == STATE_ON) or (value is not None and value > 0):
+            targets = list(
+                dict.fromkeys(eid for key in _FAST_POLL_KEYS for eid in self._source_ids(key))
+            )
+            self.hass.async_create_task(
+                self.hass.services.async_call(
+                    "homeassistant", "update_entity", {"entity_id": targets}
+                )
+            )
 
     @property
     def has_car(self) -> bool:
