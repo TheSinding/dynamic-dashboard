@@ -84,6 +84,10 @@ async def test_dashboard_entities_follow_sources_and_bedtime_deadline(hass, free
     await hass.async_block_till_done()
     assert hass.states.get(house).state == "leaving"
 
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(house).state == "leaving"
+
     freezer.tick(timedelta(minutes=10))
     async_fire_time_changed(hass, dt_util.utcnow(), fire_all=True)
     await hass.async_block_till_done()

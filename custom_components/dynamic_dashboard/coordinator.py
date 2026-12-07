@@ -7,7 +7,7 @@ from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID, STATE_ON, STATE_UNAVAILABLE
+from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -103,8 +103,9 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
     @callback
     def async_start(self, entry: DashboardEntry) -> None:
         """Seed the output and bind subscriptions to the entry lifetime."""
-        if self._entry_door_id is not None:
-            self._track_door_opening(self.hass.states.get(self._entry_door_id))
+        door = self._snapshot(self._entry_door_id)
+        if door is not None and door.state in (STATE_ON, STATE_OFF):
+            self._entry_door_opened = door
         if self._car_tracker_id is not None:
             self._track_arrival(self.hass.states.get(self._car_tracker_id))
         self.async_recompute()
