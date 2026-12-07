@@ -10,7 +10,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.dynamic_dashboard.const import ATTR_MINUTES, DOMAIN, SERVICE_SNOOZE
 
-from .test_entities import setup_dashboard
+from .helpers import setup_dashboard
 
 
 async def test_lights_off_and_good_night_only_target_active_configured_entities(hass):

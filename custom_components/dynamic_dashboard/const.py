@@ -108,6 +108,15 @@ KEY_BEDTIME_SNOOZE: Final = "bedtime_snooze"  # switch
 KEY_DASHBOARD_CHIME: Final = "dashboard_chime"  # switch
 KEY_HOUSE_CONTEXT_OVERRIDE: Final = "house_context_override"  # select
 KEY_DISMISS_CAR_PLUG_REMINDER: Final = "dismiss_car_plug_reminder"  # button
+CAR_ENTITY_KEYS: Final = frozenset(
+    {
+        KEY_CAR_CONTEXT,
+        KEY_CAR_NEEDS_PLUG,
+        KEY_CAR_PLUG_REMINDER,
+        KEY_CAR_UNSECURED,
+        KEY_DISMISS_CAR_PLUG_REMINDER,
+    }
+)
 
 # house_context attributes: since (iso), reason (str), latched (bool)
 # car_context attributes: eta (iso|None), minutes_left, distance_km, traffic_delay_min,

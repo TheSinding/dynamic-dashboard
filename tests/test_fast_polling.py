@@ -5,21 +5,11 @@ from datetime import timedelta
 
 import pytest
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-    async_mock_service,
-)
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
-from custom_components.dynamic_dashboard.const import CONF_CAR_ONLINE, CONF_CAR_TRACKER, DOMAIN
+from custom_components.dynamic_dashboard.const import CONF_CAR_ONLINE, CONF_CAR_TRACKER
 
-
-async def _setup_dashboard(hass, options):
-    entry = MockConfigEntry(domain=DOMAIN, options=options)
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return entry
+from .helpers import setup_dashboard
 
 
 async def _advance(hass, freezer, seconds=60):
@@ -33,7 +23,7 @@ async def test_online_car_is_not_polled_without_opt_in(hass, freezer):
     tracker, online = "device_tracker.car", "binary_sensor.car_online"
     hass.states.async_set(tracker, "not_home")
     hass.states.async_set(online, "on")
-    await _setup_dashboard(hass, {CONF_CAR_TRACKER: tracker, CONF_CAR_ONLINE: online})
+    await setup_dashboard(hass, {CONF_CAR_TRACKER: tracker, CONF_CAR_ONLINE: online})
 
     await _advance(hass, freezer)
     assert not calls
@@ -53,7 +43,7 @@ async def test_unload_cancels_an_in_flight_car_refresh(hass, freezer):
     tracker, online = "device_tracker.car", "binary_sensor.car_online"
     hass.states.async_set(tracker, "not_home")
     hass.states.async_set(online, "on")
-    entry = await _setup_dashboard(
+    entry = await setup_dashboard(
         hass, {CONF_CAR_TRACKER: tracker, CONF_CAR_ONLINE: online, "fast_polling": True}
     )
     freezer.tick(timedelta(minutes=1))
@@ -71,7 +61,7 @@ async def test_moving_car_is_polled_each_minute_until_home_or_unload(hass, freez
     hass.states.async_set(tracker, "home")
     hass.states.async_set(speed, "12.5")
     hass.states.async_set("binary_sensor.car_online", "off")
-    entry = await _setup_dashboard(
+    entry = await setup_dashboard(
         hass,
         {
             "fast_polling": True,
@@ -138,7 +128,7 @@ async def test_online_car_polling_respects_options_and_stops_when_parked(
     if not enabled or not tracker:
         options["car_speed"] = "sensor.speed"
         hass.states.async_set("sensor.speed", "12.5")
-    await _setup_dashboard(hass, options)
+    await setup_dashboard(hass, options)
 
     await _advance(hass, freezer)
     expected = [[tracker]] if enabled and tracker else []

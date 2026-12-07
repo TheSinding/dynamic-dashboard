@@ -13,7 +13,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DashboardEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Set up the dismissal action only when the car is configured."""
-    if entry.runtime_data.has_car:
+    if entry.runtime_data.entity_enabled(const.KEY_DISMISS_CAR_PLUG_REMINDER):
         async_add_entities([DismissCarPlugReminder(entry)])
 
 

@@ -9,7 +9,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.dynamic_dashboard.const import DOMAIN
 
-from .test_entities import setup_dashboard
+from .helpers import setup_dashboard
 
 
 @pytest.mark.parametrize(

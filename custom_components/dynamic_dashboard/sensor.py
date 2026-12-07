@@ -18,10 +18,9 @@ async def async_setup_entry(
         CheckCountSensor(entry, const.KEY_LIGHTS_ON, "mdi:lightbulb-group"),
         CheckCountSensor(entry, const.KEY_DOORS_OPEN, "mdi:door-open"),
         CheckCountSensor(entry, const.KEY_MEDIA_ON, "mdi:television"),
+        CarContextSensor(entry),
     ]
-    if entry.runtime_data.has_car:
-        entities.append(CarContextSensor(entry))
-    async_add_entities(entities)
+    async_add_entities(e for e in entities if entry.runtime_data.entity_enabled(e.translation_key))
 
 
 class HouseContextSensor(DashboardOutputEntity, SensorEntity):

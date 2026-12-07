@@ -5,21 +5,9 @@ from datetime import timedelta
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-    mock_restore_cache,
-)
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, mock_restore_cache
 
-from custom_components.dynamic_dashboard.const import DOMAIN
-
-
-async def setup_dashboard(hass, options):
-    entry = MockConfigEntry(domain=DOMAIN, options=options)
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return entry
+from .helpers import setup_dashboard
 
 
 async def test_dashboard_entities_follow_sources_and_bedtime_deadline(hass, freezer):
@@ -256,8 +244,8 @@ async def test_optional_car_entities_follow_sources_and_remind_once_per_arrival(
     hass.config_entries.async_update_entry(entry, options={})
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert all(
-        hass.states.get(entity_id) is None
-        for entity_id in (car, needs_plug, unsecured, reminder, dismiss)
-    )
+    registry = er.async_get(hass)
+    for entity_id in (car, needs_plug, unsecured, reminder, dismiss):
+        assert hass.states.get(entity_id) is None
+        assert registry.async_get(entity_id) is None
     assert hass.states.get(all_clear).state == "on"

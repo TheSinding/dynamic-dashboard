@@ -141,10 +141,9 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
                 "refresh dashboard car sources",
             )
 
-    @property
-    def has_car(self) -> bool:
-        """Whether the entry has a configured car tracker."""
-        return self._car_tracker_id is not None
+    def entity_enabled(self, key: str | None) -> bool:
+        """Whether the entry provides an entity for this translation key."""
+        return self._car_tracker_id is not None or key not in const.CAR_ENTITY_KEYS
 
     @callback
     def _async_source_changed(self, event: Event[EventStateChangedData]) -> None:
