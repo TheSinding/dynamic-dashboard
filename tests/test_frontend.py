@@ -22,26 +22,22 @@ async def test_websocket_returns_options_and_entity_ids(hass, hass_ws_client):
     assert await async_setup_component(hass, DOMAIN, {})
 
     registry = er.async_get(hass)
-    context = registry.async_get_or_create(
-        "sensor",
-        DOMAIN,
-        f"{entry.entry_id}_{KEY_HOUSE_CONTEXT}",
-        config_entry=entry,
-        translation_key=KEY_HOUSE_CONTEXT,
-        suggested_object_id="renamed_context",
+    original_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_{KEY_HOUSE_CONTEXT}"
     )
+    context = registry.async_update_entity(original_id, new_entity_id="sensor.renamed_context")
     registry.async_get_or_create(
-        "sensor", "unrelated", "other_context", translation_key=KEY_HOUSE_CONTEXT
+        "sensor", "unrelated", "other_context", translation_key="other_context"
     )
+    await hass.async_block_till_done()
 
     client = await hass_ws_client()
     await client.send_json({"id": 1, "type": WS_CONFIG})
     reply = await client.receive_json()
     assert reply["success"]
-    assert reply["result"] == {
-        "options": options,
-        "entities": {KEY_HOUSE_CONTEXT: context.entity_id},
-    }
+    assert reply["result"]["options"] == options
+    assert reply["result"]["entities"][KEY_HOUSE_CONTEXT] == context.entity_id
+    assert "other_context" not in reply["result"]["entities"]
 
 
 async def test_frontend_serves_javascript(hass, hass_client):

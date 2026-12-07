@@ -1,4 +1,61 @@
 {
+  "entity": {
+    "sensor": {
+      "house_context": {
+        "name": "House context",
+        "state": {
+          "morning": "Morning",
+          "daytime": "Daytime",
+          "evening": "Evening",
+          "leaving": "Leaving",
+          "arriving": "Arriving",
+          "away": "Away",
+          "bedtime": "Bedtime"
+        }
+      },
+      "car_context": {
+        "name": "Car context",
+        "state": {
+          "home": "Home",
+          "heading_home": "Heading home",
+          "away": "Away",
+          "unavailable": "Unavailable"
+        }
+      },
+      "lights_on": {"name": "Lights on"},
+      "doors_open": {"name": "Doors open"},
+      "media_on": {"name": "Media on"}
+    },
+    "binary_sensor": {
+      "downstairs_presence": {"name": "Downstairs presence"},
+      "all_clear": {"name": "All clear"},
+      "car_needs_plug": {"name": "Car needs plug"},
+      "car_unsecured": {"name": "Car unsecured"},
+      "car_plug_reminder": {"name": "Car plug reminder"}
+    },
+    "button": {
+      "dismiss_car_plug_reminder": {"name": "Dismiss car plug reminder"}
+    },
+    "switch": {
+      "bedtime_snooze": {"name": "Bedtime snooze"},
+      "dashboard_chime": {"name": "Dashboard chime"}
+    },
+    "select": {
+      "house_context_override": {
+        "name": "House context override",
+        "state": {
+          "auto": "Automatic",
+          "morning": "Morning",
+          "daytime": "Daytime",
+          "evening": "Evening",
+          "leaving": "Leaving",
+          "arriving": "Arriving",
+          "away": "Away",
+          "bedtime": "Bedtime"
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {
