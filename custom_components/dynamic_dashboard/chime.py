@@ -54,7 +54,7 @@ def async_watch_chime(hass: HomeAssistant, entry: DashboardEntry) -> None:
                 and (state := hass.states.get(player)) is not None
                 and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
             ):
-                entry.async_create_task(hass, play(player), "play dashboard chime")
+                entry.async_create_background_task(hass, play(player), "play dashboard chime")
                 return
 
     entry.async_on_unload(coordinator.async_add_transition_listener(on_transition))

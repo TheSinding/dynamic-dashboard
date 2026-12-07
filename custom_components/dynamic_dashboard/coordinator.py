@@ -7,7 +7,7 @@ from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
+from homeassistant.const import ATTR_ENTITY_ID, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -133,10 +133,13 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
             targets = list(
                 dict.fromkeys(eid for key in _FAST_POLL_KEYS for eid in self._source_ids(key))
             )
-            self.hass.async_create_task(
+            assert self.config_entry is not None
+            self.config_entry.async_create_background_task(
+                self.hass,
                 self.hass.services.async_call(
-                    "homeassistant", "update_entity", {"entity_id": targets}
-                )
+                    "homeassistant", "update_entity", {ATTR_ENTITY_ID: targets}, blocking=True
+                ),
+                "refresh dashboard car sources",
             )
 
     @property

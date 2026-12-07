@@ -1,5 +1,6 @@
 """Fast car polling through the Home Assistant update_entity action."""
 
+from asyncio import Event
 from datetime import timedelta
 
 import pytest
@@ -36,6 +37,31 @@ async def test_online_car_is_not_polled_without_opt_in(hass, freezer):
 
     await _advance(hass, freezer)
     assert not calls
+
+
+async def test_unload_cancels_an_in_flight_car_refresh(hass, freezer):
+    started, cancelled = Event(), Event()
+
+    async def refresh(_call):
+        started.set()
+        try:
+            await Event().wait()
+        finally:
+            cancelled.set()
+
+    hass.services.async_register("homeassistant", "update_entity", refresh)
+    tracker, online = "device_tracker.car", "binary_sensor.car_online"
+    hass.states.async_set(tracker, "not_home")
+    hass.states.async_set(online, "on")
+    entry = await _setup_dashboard(
+        hass, {CONF_CAR_TRACKER: tracker, CONF_CAR_ONLINE: online, "fast_polling": True}
+    )
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await started.wait()
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert cancelled.is_set()
 
 
 async def test_moving_car_is_polled_each_minute_until_home_or_unload(hass, freezer):
