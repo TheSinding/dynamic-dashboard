@@ -6,13 +6,14 @@ from pathlib import Path
 
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .const import CHIME_URL, FRONTEND_JS, URL_BASE
+from .coordinator import DashboardCoordinator, DashboardEntry
 from .websocket import async_register_websocket
 
-PLATFORMS: list[str] = []
+PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR)
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -29,12 +30,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: DashboardEntry) -> bool:
     """Set up Dynamic Dashboard from a config entry."""
+    entry.runtime_data = DashboardCoordinator(hass, entry)
+    entry.runtime_data.async_start(entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: DashboardEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
