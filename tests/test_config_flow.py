@@ -107,6 +107,49 @@ async def test_user_flow_requires_a_tracker_when_car_entities_are_selected(
     assert result["step_id"] == "checks"
 
 
+async def test_options_flow_prefills_each_step_and_reloads_after_saving(
+    hass: HomeAssistant,
+) -> None:
+    old_behaviour = c.DEFAULTS | CHIME | {c.CONF_QUIET_MINUTES: 15}
+    entry = MockConfigEntry(
+        domain=c.DOMAIN, data={}, options=PEOPLE | CAR | CHECKS | CONTENT | old_behaviour
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    states = []
+    entry.async_on_state_change(lambda: states.append(entry.state))
+
+    new_people = PEOPLE | {c.CONF_PERSONS: ["person.guest"]}
+    new_checks = CHECKS | {c.CONF_LIGHTS: ["light.kitchen"]}
+    new_content = {c.CONF_WEATHER: "weather.local"}
+    new_behaviour = old_behaviour | {c.CONF_FAST_POLLING: False, c.CONF_QUIET_MINUTES: 20}
+    flow = hass.config_entries.options
+    result = await flow.async_init(entry.entry_id)
+    for step, original, updated in (
+        ("init", PEOPLE, new_people),
+        ("car", CAR, {}),
+        ("checks", CHECKS, new_checks),
+        ("content", CONTENT, new_content),
+        ("behaviour", old_behaviour, new_behaviour),
+    ):
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == step
+        suggested = {
+            key.schema: key.description["suggested_value"]
+            for key in result["data_schema"].schema
+            if key.description and "suggested_value" in key.description
+        }
+        assert suggested == original
+        result = await flow.async_configure(result["flow_id"], updated)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == new_people | new_checks | new_content | new_behaviour
+    assert entry.data == {}
+    await hass.async_block_till_done()
+    assert config_entries.ConfigEntryState.UNLOAD_IN_PROGRESS in states
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+
+
 async def test_single_instance(hass: HomeAssistant) -> None:
     MockConfigEntry(domain=c.DOMAIN, data={}).add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(

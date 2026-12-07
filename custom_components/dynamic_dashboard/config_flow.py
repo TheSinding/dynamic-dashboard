@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import probatio as p
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigEntryBaseFlow,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.core import callback
 from homeassistant.helpers import selector as s
 
 from . import const as c
@@ -107,18 +115,33 @@ _BEHAVIOUR = p.Schema(
 type _Input = dict[str, Any]
 
 
-class DynamicDashboardConfigFlow(ConfigFlow, domain=c.DOMAIN):
-    """Set up a Dynamic Dashboard entry."""
-
-    VERSION = 1
+class _DashboardSteps(ConfigEntryBaseFlow):
+    """Share the wizard between initial setup and options editing."""
 
     def __init__(self) -> None:
-        """Collect values until the final step is submitted."""
         super().__init__()
+        self._initial_values: Mapping[str, Any] = {}
+        # Rebuild from submissions so clearing an optional field removes it.
         self._draft: _Input = {}
 
-    async def async_step_user(self, user_input: _Input | None = None) -> ConfigFlowResult:
-        """Select people and presence sensors."""
+    def _show_step(
+        self,
+        step_id: str,
+        schema: p.Schema,
+        user_input: _Input | None = None,
+        errors: dict[str, str] | None = None,
+        *,
+        last_step: bool = False,
+    ) -> ConfigFlowResult:
+        values = self._initial_values if user_input is None else user_input
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, values),
+            errors=errors,
+            last_step=last_step,
+        )
+
+    async def _async_people(self, step_id: str, user_input: _Input | None) -> ConfigFlowResult:
         errors = {}
         if user_input is not None:
             if not user_input.get(c.CONF_PERSONS):
@@ -128,11 +151,7 @@ class DynamicDashboardConfigFlow(ConfigFlow, domain=c.DOMAIN):
             if not errors:
                 self._draft.update(user_input)
                 return await self.async_step_car()
-        return self.async_show_form(
-            step_id="user",
-            data_schema=self.add_suggested_values_to_schema(_PEOPLE, user_input),
-            errors=errors,
-        )
+        return self._show_step(step_id, _PEOPLE, user_input, errors)
 
     async def async_step_car(self, user_input: _Input | None = None) -> ConfigFlowResult:
         """Select the optional car entities."""
@@ -144,29 +163,59 @@ class DynamicDashboardConfigFlow(ConfigFlow, domain=c.DOMAIN):
             else:
                 self._draft.update(selected)
                 return await self.async_step_checks()
-        return self.async_show_form(
-            step_id="car",
-            data_schema=self.add_suggested_values_to_schema(_CAR, user_input),
-            errors=errors,
-        )
+        return self._show_step("car", _CAR, user_input, errors)
 
     async def async_step_checks(self, user_input: _Input | None = None) -> ConfigFlowResult:
         """Select entities for the bedtime checklist."""
         if user_input is not None:
             self._draft.update(user_input)
             return await self.async_step_content()
-        return self.async_show_form(step_id="checks", data_schema=_CHECKS)
+        return self._show_step("checks", _CHECKS)
 
     async def async_step_content(self, user_input: _Input | None = None) -> ConfigFlowResult:
         """Select optional dashboard content."""
         if user_input is not None:
             self._draft.update(user_input)
             return await self.async_step_behaviour()
-        return self.async_show_form(step_id="content", data_schema=_CONTENT)
+        return self._show_step("content", _CONTENT)
 
     async def async_step_behaviour(self, user_input: _Input | None = None) -> ConfigFlowResult:
         """Set times, chime settings and other behaviour."""
         if user_input is not None:
             self._draft.update(user_input)
-            return self.async_create_entry(title=c.DEFAULT_NAME, data={}, options=self._draft)
-        return self.async_show_form(step_id="behaviour", data_schema=_BEHAVIOUR, last_step=True)
+            return self._finish()
+        return self._show_step("behaviour", _BEHAVIOUR, last_step=True)
+
+    def _finish(self) -> ConfigFlowResult:
+        raise NotImplementedError
+
+
+class DynamicDashboardOptionsFlow(_DashboardSteps, OptionsFlowWithReload):
+    """Edit dashboard options and reload the entry when they change."""
+
+    async def async_step_init(self, user_input: _Input | None = None) -> ConfigFlowResult:
+        """Start editing at the people and presence step."""
+        self._initial_values = self.config_entry.options
+        return await self._async_people("init", user_input)
+
+    def _finish(self) -> ConfigFlowResult:
+        return self.async_create_entry(title="", data=self._draft)
+
+
+class DynamicDashboardConfigFlow(_DashboardSteps, ConfigFlow, domain=c.DOMAIN):
+    """Set up a Dynamic Dashboard entry."""
+
+    VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> DynamicDashboardOptionsFlow:
+        """Return the options flow for this entry."""
+        return DynamicDashboardOptionsFlow()
+
+    async def async_step_user(self, user_input: _Input | None = None) -> ConfigFlowResult:
+        """Start setup at the people and presence step."""
+        return await self._async_people("user", user_input)
+
+    def _finish(self) -> ConfigFlowResult:
+        return self.async_create_entry(title=c.DEFAULT_NAME, data={}, options=self._draft)
