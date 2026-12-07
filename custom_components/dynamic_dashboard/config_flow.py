@@ -98,7 +98,12 @@ _MINUTES = (
 _BEHAVIOUR = p.Schema(
     {
         **{p.Required(key, default=c.DEFAULTS[key]): s.TimeSelector() for key in _TIMES},
-        **{p.Required(key, default=c.DEFAULTS[key]): _number() for key in _MINUTES},
+        **{
+            p.Required(key, default=c.DEFAULTS[key]): _number(
+                maximum=c.MAX_SNOOZE_MINUTES if key == c.CONF_SNOOZE_MINUTES else None
+            )
+            for key in _MINUTES
+        },
         p.Required(c.CONF_PLUG_THRESHOLD, default=c.DEFAULTS[c.CONF_PLUG_THRESHOLD]): _number(
             maximum=100
         ),

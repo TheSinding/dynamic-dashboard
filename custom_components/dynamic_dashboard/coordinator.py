@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, cast
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import convert
@@ -194,6 +196,18 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         entity_id = self.control_entity_id(key)
         state = self.hass.states.get(entity_id) if entity_id else None
         return state.state if state else None
+
+    async def async_snooze(self, minutes: int | None, context: Context) -> None:
+        """Snooze on behalf of an authorized service caller."""
+        switch = self.snooze_switch
+        if switch is None:
+            raise HomeAssistantError("The bedtime snooze switch is not available")
+        if context.user_id is not None:
+            user = await self.hass.auth.async_get_user(context.user_id)
+            if user is None or not user.permissions.check_entity(switch.entity_id, POLICY_CONTROL):
+                raise Unauthorized(context=context, entity_id=switch.entity_id)
+        switch.async_set_context(context)
+        await switch.async_snooze_for(minutes)
 
     @property
     def snoozed(self) -> bool:

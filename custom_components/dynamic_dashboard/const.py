@@ -116,6 +116,7 @@ SERVICE_LIGHTS_OFF: Final = "lights_off"
 SERVICE_GOOD_NIGHT: Final = "good_night"
 SERVICE_SNOOZE: Final = "snooze"  # optional field "minutes"
 ATTR_MINUTES: Final = "minutes"
+MAX_SNOOZE_MINUTES: Final = 24 * 60
 
 # --- Frontend --------------------------------------------------------------------
 URL_BASE: Final = "/dynamic_dashboard"

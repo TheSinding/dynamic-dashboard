@@ -6,7 +6,7 @@ from typing import cast
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import STATE_OFF, STATE_ON
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
@@ -37,7 +37,10 @@ class DashboardSwitch(DashboardControlEntity, SwitchEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (last := await self.async_get_last_state()) and last.state in (STATE_ON, STATE_OFF):
+        self._restore_state(await self.async_get_last_state())
+
+    def _restore_state(self, last: State | None) -> None:
+        if last and last.state in (STATE_ON, STATE_OFF):
             self._attr_is_on = last.state == STATE_ON
 
     async def async_turn_on(self, **kwargs) -> None:
@@ -68,7 +71,12 @@ class BedtimeSnoozeSwitch(DashboardSwitch):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if self.is_on and (last := await self.async_get_last_state()):
+        self.coordinator.snooze_switch = self
+        self.async_on_remove(self._async_detach)
+
+    def _restore_state(self, last: State | None) -> None:
+        super()._restore_state(last)
+        if self.is_on and last:
             now = dt_util.utcnow()
             saved = last.attributes.get("expires_at")
             # Older restored states have no deadline; give them one default interval.
@@ -79,13 +87,15 @@ class BedtimeSnoozeSwitch(DashboardSwitch):
                 self._async_schedule_expiry(expires)
             else:
                 self._attr_is_on = False
-        self.coordinator.snooze_switch = self
-        self.async_on_remove(self._async_detach)
 
-    async def async_turn_on(self, *, minutes: int | None = None, **kwargs) -> None:
+    async def async_turn_on(self, **kwargs) -> None:
+        await self.async_snooze_for()
+
+    async def async_snooze_for(self, minutes: int | None = None) -> None:
+        """Start or extend the snooze for the supplied or configured duration."""
         duration = self._minutes if minutes is None else minutes
         self._async_schedule_expiry(dt_util.utcnow() + timedelta(minutes=duration))
-        await super().async_turn_on(**kwargs)
+        await super().async_turn_on()
 
     async def async_turn_off(self, **kwargs) -> None:
         self._async_clear_expiry()
