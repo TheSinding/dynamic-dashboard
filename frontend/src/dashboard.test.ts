@@ -23,6 +23,19 @@ test('shows one section per context, gated by the resolved house context entity'
   })));
 });
 
+test('shows the ETA banner across house contexts only when the car is heading home', () => {
+  const car = 'sensor.renamed_car_context';
+  const [header] = buildDashboard({ ...entities, car_context: car }, {}).views[0].sections;
+  expect(header).not.toHaveProperty('visibility');
+  expect(header.cards).toContainEqual(expect.objectContaining({
+    type: 'custom:dynamic-dashboard-eta-banner',
+    entity: car,
+    visibility: [{ condition: 'state', entity: car, state: 'heading_home' }],
+  }));
+  expect(buildDashboard(entities, {}).views[0].sections[0].cards)
+    .not.toContainEqual(expect.objectContaining({ type: 'custom:dynamic-dashboard-eta-banner' }));
+});
+
 test('shows only a setup hint if the house context entity is missing', () => {
   const { views } = buildDashboard({ car_context: 'sensor.car' }, {});
   expect(views[0].sections).toEqual([{

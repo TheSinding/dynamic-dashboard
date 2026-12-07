@@ -15,6 +15,7 @@ const headings = {
 
 export function buildDashboard(entities: DashboardEntities, options: DashboardOptions) {
   const entity = entities[KEY_HOUSE_CONTEXT];
+  const car = entities.car_context;
   return {
     views: [{
       title: 'Hallway',
@@ -35,7 +36,11 @@ export function buildDashboard(entities: DashboardEntities, options: DashboardOp
             entity,
             persons: options.persons ?? [],
             ...(options.weather ? { weather: options.weather } : {}),
-          }],
+          }, ...(car ? [{
+            type: 'custom:dynamic-dashboard-eta-banner',
+            entity: car,
+            visibility: [{ condition: 'state', entity: car, state: 'heading_home' }],
+          }] : [])],
         },
         ...Object.entries(headings).map(([state, heading]) => ({
           type: 'grid',
