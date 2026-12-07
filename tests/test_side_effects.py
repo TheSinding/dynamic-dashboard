@@ -1,5 +1,6 @@
 """Dashboard side effects observed through Home Assistant boundaries."""
 
+from asyncio import Event, wait_for
 from datetime import timedelta
 
 import pytest
@@ -89,6 +90,39 @@ async def test_chime_plays_once_per_transition_and_stays_silent_when_off(
     await set_transition(False)
     await set_transition(True)
     assert len(volume) == len(play) == 2
+
+
+async def test_unload_cancels_an_in_flight_chime(hass):
+    hass.config.internal_url = "http://ha.example.test:8123"
+    player = "media_player.chime"
+    hass.states.async_set(player, "idle")
+    async_mock_service(hass, c.HA_MEDIA_PLAYER, "volume_set")
+    started, cancelled, release = Event(), Event(), Event()
+
+    async def play(_call):
+        started.set()
+        try:
+            await release.wait()
+        finally:
+            cancelled.set()
+
+    hass.services.async_register(c.HA_MEDIA_PLAYER, "play_media", play)
+    entry = await setup_dashboard(hass, {c.CONF_CHIME_PLAYER: player})
+    try:
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {
+                c.ATTR_ENTITY_ID: "select.dynamic_dashboard_house_context_override",
+                "option": "bedtime",
+            },
+            blocking=True,
+        )
+        await wait_for(started.wait(), timeout=2)
+        assert await wait_for(hass.config_entries.async_unload(entry.entry_id), timeout=2)
+        assert cancelled.is_set()
+    finally:
+        release.set()
 
 
 async def test_missing_entity_repair_waits_for_startup_and_clears_on_return(hass, freezer):
