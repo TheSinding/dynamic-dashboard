@@ -115,6 +115,7 @@ KEY_DISMISS_CAR_PLUG_REMINDER: Final = "dismiss_car_plug_reminder"  # button
 SERVICE_LIGHTS_OFF: Final = "lights_off"
 SERVICE_GOOD_NIGHT: Final = "good_night"
 SERVICE_SNOOZE: Final = "snooze"  # optional field "minutes"
+ATTR_MINUTES: Final = "minutes"
 
 # --- Frontend --------------------------------------------------------------------
 URL_BASE: Final = "/dynamic_dashboard"

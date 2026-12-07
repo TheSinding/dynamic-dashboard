@@ -10,6 +10,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
+from .chime import async_watch_chime
 from .const import (
     CHIME_URL,
     FRONTEND_JS,
@@ -21,6 +22,8 @@ from .const import (
     URL_BASE,
 )
 from .coordinator import DashboardCoordinator, DashboardEntry
+from .repairs import async_watch_missing_entities
+from .services import async_register_services
 from .websocket import async_register_websocket
 
 PLATFORMS = (
@@ -40,7 +43,7 @@ _CAR_ENTITY_KEYS = {
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up the dashboard's frontend integration."""
+    """Set up global dashboard assets, websocket command and actions."""
     root = Path(__file__).parent
     await hass.http.async_register_static_paths(
         [
@@ -50,6 +53,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     frontend.add_extra_js_url(hass, FRONTEND_JS)
     async_register_websocket(hass)
+    async_register_services(hass)
     return True
 
 
@@ -60,6 +64,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardEntry) -> bool:
         _async_remove_car_entities(hass, entry)
     entry.runtime_data.async_start(entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_watch_chime(hass, entry)
+    async_watch_missing_entities(hass, entry)
     return True
 
 
