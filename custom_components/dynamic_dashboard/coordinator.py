@@ -80,8 +80,6 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         self._entry_door_id: str | None = self._options.get(const.CONF_ENTRY_DOOR) or None
         self._entry_door_opened: engine.EntitySnapshot | None = None
         self._car_tracker_id: str | None = self._options.get(const.CONF_CAR_TRACKER) or None
-        self._car_arrived_at: datetime | None = None
-        self._reminder_dismissed_at: datetime | None = None
         options = const.DEFAULTS | self._options
         self._fast_polling = bool(options[const.CONF_FAST_POLLING])
         self._plug_threshold = cast(float, options[const.CONF_PLUG_THRESHOLD])
@@ -106,8 +104,6 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         door = self._snapshot(self._entry_door_id)
         if door is not None and door.state in (STATE_ON, STATE_OFF):
             self._entry_door_opened = door
-        if self._car_tracker_id is not None:
-            self._track_arrival(self.hass.states.get(self._car_tracker_id))
         self.async_recompute()
         entry.async_on_unload(
             async_track_state_change_event(
@@ -153,29 +149,11 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         entity_id, state = event.data["entity_id"], event.data["new_state"]
         if entity_id == self._entry_door_id:
             self._track_door_opening(state)
-        if entity_id == self._car_tracker_id:
-            self._track_arrival(state)
         self.async_recompute()
 
     def _track_door_opening(self, door: State | None) -> None:
         if door is not None and door.state == STATE_ON:
             self._entry_door_opened = _snapshot_state(door)
-
-    def _track_arrival(self, tracker: State | None) -> None:
-        # A tracker outage doesn't end a home visit or re-arm a dismissed reminder.
-        if tracker is None or tracker.state in engine.UNAVAILABLE_STATES:
-            return
-        if tracker.state != engine.HOME:
-            self._car_arrived_at = None
-        elif self._car_arrived_at is None:
-            self._car_arrived_at = tracker.last_changed
-            self._reminder_dismissed_at = None
-
-    @callback
-    def async_dismiss_car_plug_reminder(self) -> None:
-        """Dismiss the reminder for the current home visit."""
-        self._reminder_dismissed_at = dt_util.utcnow()
-        self.async_recompute()
 
     @callback
     def async_add_transition_listener(
@@ -285,12 +263,16 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
                 plug_threshold=self._plug_threshold,
             )
         )
+        last_press = self._control_state(const.KEY_DISMISS_CAR_PLUG_REMINDER)
+        dismissed_at = dt_util.parse_datetime(last_press) if last_press else None
         reminder = engine.evaluate_reminder(
             engine.ReminderInput(
                 now=now,
                 car=car,
-                arrived_at=self._car_arrived_at,
-                dismissed_at=self._reminder_dismissed_at,
+                arrived_at=tracker.last_changed
+                if tracker and tracker.state == engine.HOME
+                else None,
+                dismissed_at=dismissed_at if dismissed_at and dismissed_at.tzinfo else None,
                 house_state=house.state,
                 plug_threshold=self._plug_threshold,
                 delay_minutes=self._reminder_delay,

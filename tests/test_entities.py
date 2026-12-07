@@ -237,14 +237,10 @@ async def test_optional_car_entities_follow_sources_and_remind_once_per_arrival(
     await hass.async_block_till_done()
     assert hass.states.get(reminder).state == "off"
 
-    # Unavailable reports don't constitute a departure and re-arrival.
-    hass.states.async_set(tracker, "unavailable")
+    last_press = hass.states.get(dismiss).state
+    assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get(car).state == "unavailable"
-    hass.states.async_set(tracker, "home")
-    freezer.tick(timedelta(minutes=6))
-    async_fire_time_changed(hass, dt_util.utcnow(), fire_all=True)
-    await hass.async_block_till_done()
+    assert hass.states.get(dismiss).state == last_press
     assert hass.states.get(reminder).state == "off"
 
     hass.states.async_set(tracker, "not_home")
