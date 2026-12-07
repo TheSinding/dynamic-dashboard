@@ -1,7 +1,13 @@
 """Dashboard side effects observed through Home Assistant boundaries."""
 
+from datetime import timedelta
+
 import pytest
-from pytest_homeassistant_custom_component.common import async_mock_service
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
+
+from custom_components.dynamic_dashboard.const import DOMAIN
 
 from .test_entities import setup_dashboard
 
@@ -83,3 +89,27 @@ async def test_chime_plays_once_per_transition_and_stays_silent_when_off(
     await set_transition(False)
     await set_transition(True)
     assert len(volume) == len(play) == 2
+
+
+async def test_missing_entity_repair_waits_for_startup_and_clears_on_return(hass, freezer):
+    hass.states.async_set("light.unavailable", "unavailable")
+    await setup_dashboard(hass, {"lights": ["light.missing", "light.unavailable", "light.late"]})
+    registry = ir.async_get(hass)
+
+    def dashboard_issues():
+        return {
+            issue.translation_placeholders["entity_id"]
+            for issue in registry.issues.values()
+            if issue.domain == DOMAIN
+        }
+
+    assert dashboard_issues() == set()
+    hass.states.async_set("light.late", "off")
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass, dt_util.utcnow(), fire_all=True)
+    await hass.async_block_till_done()
+    assert dashboard_issues() == {"light.missing"}
+
+    hass.states.async_set("light.missing", "on")
+    await hass.async_block_till_done()
+    assert dashboard_issues() == set()

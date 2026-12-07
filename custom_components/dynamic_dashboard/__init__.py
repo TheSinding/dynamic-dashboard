@@ -22,6 +22,7 @@ from .const import (
     URL_BASE,
 )
 from .coordinator import DashboardCoordinator, DashboardEntry
+from .repairs import async_watch_missing_entities
 from .services import async_register_services
 from .websocket import async_register_websocket
 
@@ -64,6 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardEntry) -> bool:
     entry.runtime_data.async_start(entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_watch_chime(hass, entry)
+    async_watch_missing_entities(hass, entry)
     return True
 
 
