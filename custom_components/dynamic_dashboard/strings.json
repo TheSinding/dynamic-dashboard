@@ -20,6 +20,25 @@
     "binary_sensor": {
       "downstairs_presence": {"name": "Downstairs presence"},
       "all_clear": {"name": "All clear"}
+    },
+    "switch": {
+      "bedtime_snooze": {"name": "Bedtime snooze"},
+      "dashboard_chime": {"name": "Dashboard chime"}
+    },
+    "select": {
+      "house_context_override": {
+        "name": "House context override",
+        "state": {
+          "auto": "Automatic",
+          "morning": "Morning",
+          "daytime": "Daytime",
+          "evening": "Evening",
+          "leaving": "Leaving",
+          "arriving": "Arriving",
+          "away": "Away",
+          "bedtime": "Bedtime"
+        }
+      }
     }
   },
   "config": {

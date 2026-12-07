@@ -1,13 +1,13 @@
 """Translate HA states into engine inputs and publish the resulting dashboard state."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import cast
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -51,6 +51,7 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
 
     def __init__(self, hass: HomeAssistant, entry: DashboardEntry) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=const.DOMAIN)
+        self._control_entity_ids: dict[str, str] = {}
         self._options = entry.options
         options = const.DEFAULTS | self._options
         self._house_options = engine.Options(
@@ -79,6 +80,38 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         entry.async_on_unload(
             async_track_time_interval(self.hass, self.async_recompute, timedelta(minutes=1))
         )
+
+    @callback
+    def async_watch_control(self, key: str, entity_id: str) -> Callable[[], None]:
+        """Listen to a control under its actual entity ID until the entity is removed."""
+        self._control_entity_ids[key] = entity_id
+        unsubscribe = async_track_state_change_event(self.hass, [entity_id], self.async_recompute)
+
+        @callback
+        def remove() -> None:
+            unsubscribe()
+            self._control_entity_ids.pop(key)
+
+        return remove
+
+    def control_entity_id(self, key: str) -> str | None:
+        """Return the active control entity ID, including any registry rename."""
+        return self._control_entity_ids.get(key)
+
+    def _control_state(self, key: str) -> str | None:
+        entity_id = self.control_entity_id(key)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        return state.state if state else None
+
+    @property
+    def snoozed(self) -> bool:
+        """Whether the bedtime snooze switch is on."""
+        return self._control_state(const.KEY_BEDTIME_SNOOZE) == STATE_ON
+
+    @property
+    def chime_enabled(self) -> bool:
+        """Whether chimes are enabled (on by default)."""
+        return self._control_state(const.KEY_DASHBOARD_CHIME) != STATE_OFF
 
     def _source_ids(self, key: str) -> list[str]:
         value = self._options.get(key)
@@ -118,6 +151,7 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         now = dt_util.now()
         presence = self._sources(const.CONF_PRESENCE_SENSORS)
         door = self._snapshot(self._options.get(const.CONF_ENTRY_DOOR))
+        override = self._control_state(const.KEY_HOUSE_CONTEXT_OVERRIDE)
         house = engine.evaluate_house(
             engine.HouseInput(
                 now=now,
@@ -126,8 +160,8 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
                 entry_door=door if door and door.state == STATE_ON else None,
                 car_tracker=None,
                 sun=self._snapshot(const.SUN_ENTITY_ID),
-                snoozed=False,
-                override=engine.AUTO,
+                snoozed=self.snoozed,
+                override=override if override in engine.HOUSE_STATES else engine.AUTO,
                 previous=self.data.house if self.data is not None else None,
                 options=self._house_options,
             )

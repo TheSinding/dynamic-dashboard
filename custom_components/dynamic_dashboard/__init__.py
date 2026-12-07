@@ -13,7 +13,7 @@ from .const import CHIME_URL, FRONTEND_JS, URL_BASE
 from .coordinator import DashboardCoordinator, DashboardEntry
 from .websocket import async_register_websocket
 
-PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR)
+PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SELECT)
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
