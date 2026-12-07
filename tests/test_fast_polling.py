@@ -10,7 +10,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.dynamic_dashboard.const import DOMAIN
+from custom_components.dynamic_dashboard.const import CONF_CAR_ONLINE, CONF_CAR_TRACKER, DOMAIN
 
 
 async def _setup_dashboard(hass, options):
@@ -25,6 +25,17 @@ async def _advance(hass, freezer, seconds=60):
     freezer.tick(timedelta(seconds=seconds))
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
+
+
+async def test_online_car_is_not_polled_without_opt_in(hass, freezer):
+    calls = async_mock_service(hass, "homeassistant", "update_entity")
+    tracker, online = "device_tracker.car", "binary_sensor.car_online"
+    hass.states.async_set(tracker, "not_home")
+    hass.states.async_set(online, "on")
+    await _setup_dashboard(hass, {CONF_CAR_TRACKER: tracker, CONF_CAR_ONLINE: online})
+
+    await _advance(hass, freezer)
+    assert not calls
 
 
 async def test_moving_car_is_polled_each_minute_until_home_or_unload(hass, freezer):

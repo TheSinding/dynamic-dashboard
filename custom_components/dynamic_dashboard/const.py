@@ -85,7 +85,7 @@ DEFAULTS: Final[dict[str, object]] = {
     CONF_PLUG_THRESHOLD: 50,
     CONF_PLUG_REMINDER_DELAY: 10,
     CONF_CHIME_VOLUME: 0.3,
-    CONF_FAST_POLLING: True,
+    CONF_FAST_POLLING: False,
 }
 
 # --- Entity keys ---------------------------------------------------------------
