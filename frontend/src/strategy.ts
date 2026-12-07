@@ -1,4 +1,4 @@
-import { buildDashboard, type DashboardOptions } from './dashboard';
+import { buildDashboard, type DashboardOptions, type DashboardRegistry } from './dashboard';
 
 // Shared with custom_components/dynamic_dashboard/const.py.
 const DOMAIN = 'dynamic_dashboard';
@@ -6,7 +6,7 @@ const WS_CONFIG = 'dynamic_dashboard/config';
 const TYPE = 'dynamic-dashboard';
 const TAG = `ll-strategy-dashboard-${TYPE}`;
 
-type StrategyHass = {
+type StrategyHass = DashboardRegistry & {
   entities: Record<string, {
     entity_id: string;
     platform?: string;
@@ -25,7 +25,7 @@ class DynamicDashboardStrategy extends HTMLElement {
 
     try {
       const { options } = await hass.callWS<{ options?: DashboardOptions }>({ type: WS_CONFIG });
-      return options ? buildDashboard(entities, options) : buildDashboard({}, {});
+      return options ? buildDashboard(entities, options, hass) : buildDashboard({}, {});
     } catch (error) {
       console.warn('Could not load Dynamic Dashboard configuration', error);
       return buildDashboard({}, {});
