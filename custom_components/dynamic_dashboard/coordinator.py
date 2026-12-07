@@ -7,7 +7,7 @@ from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -190,8 +190,8 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
 
     @property
     def chime_enabled(self) -> bool:
-        """Whether chimes are enabled (on by default)."""
-        return self._control_state(const.KEY_DASHBOARD_CHIME) != STATE_OFF
+        """Whether the dashboard chime switch is on."""
+        return self._control_state(const.KEY_DASHBOARD_CHIME) == STATE_ON
 
     def _source_ids(self, key: str) -> list[str]:
         value = self._options.get(key)

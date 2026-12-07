@@ -10,6 +10,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
+from .chime import async_watch_chime
 from .const import (
     CHIME_URL,
     FRONTEND_JS,
@@ -62,6 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardEntry) -> bool:
         _async_remove_car_entities(hass, entry)
     entry.runtime_data.async_start(entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_watch_chime(hass, entry)
     return True
 
 
