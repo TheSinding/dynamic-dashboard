@@ -16,7 +16,7 @@ Spec: `docs/superpowers/specs/2026-12-06-dynamic-dashboard-design.md`
 ## Task 0 — Scaffold, CI, first HACS install
 
 1. Remove v1 files (`ha/`, `install/`, `dashboards/`); rewrite `README.md`.
-2. `custom_components/dynamic_dashboard/`: `manifest.json` (domain, name, version, `config_flow: true`, `iot_class: calculated`, `integration_type: service`, `dependencies: [http, frontend]`), `__init__.py` (setup/unload entry), `const.py`, minimal `config_flow.py` (single "Name" step), `strings.json`, `translations/en.json`.
+2. `custom_components/dynamic_dashboard/`: `manifest.json` (domain, name, version, `config_flow: true`, `iot_class: calculated`, `integration_type: service`, `single_config_entry: true`, no dependencies yet), `__init__.py` (setup/unload entry), `const.py`, minimal `config_flow.py` (single "Name" step), `strings.json`, `translations/en.json`.
 3. `hacs.json` (`name`, `zip_release: true`, `filename: dynamic_dashboard.zip`, `homeassistant` min version).
 4. Dev tooling: `pyproject.toml` (ruff, pytest config), `requirements_test.txt` (`pytest-homeassistant-custom-component`), `tests/conftest.py`, one test that the config flow creates an entry.
 5. Workflows: `validate.yml` (hassfest + HACS action), `test.yml` (ruff + pytest), `release.yml` (on tag: zip `custom_components/dynamic_dashboard` → release asset).
@@ -74,7 +74,7 @@ Tests: services call `light.turn_off` / `media_player.turn_off` / `lock.lock` on
 
 ## Task 7 — Frontend scaffold & strategy skeleton
 
-`frontend/`: TypeScript + Lit + Rollup/Vite; output to `custom_components/dynamic_dashboard/frontend/dynamic-dashboard.js`. Integration serves it and calls `add_extra_js_url`. Strategy `custom:dynamic-dashboard` discovers entities via entity registry (platform `dynamic_dashboard`) and renders header card + empty context sections with visibility conditions; setup-hint card when entities missing. Release workflow builds frontend before zipping.
+`frontend/`: TypeScript + Lit + Rollup/Vite; output to `custom_components/dynamic_dashboard/frontend/dynamic-dashboard.js`. Add `dependencies: [http, frontend]` to the manifest and `home-assistant-frontend` to `requirements_test.txt`. Integration serves it and calls `add_extra_js_url`. Strategy `custom:dynamic-dashboard` discovers entities via entity registry (platform `dynamic_dashboard`) and renders header card + empty context sections with visibility conditions; setup-hint card when entities missing. Release workflow builds frontend before zipping.
 
 **Verify:** `npm run build` + type-check in CI; on HA (after HACS update): add dashboard → "Dynamic dashboard" appears in picker → header renders on tablet; override select switches visible section.
 
