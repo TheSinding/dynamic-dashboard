@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
+import * as C from './contract';
 import { buildDashboard } from './dashboard';
 
-const entities = { house_context: 'sensor.renamed_context' };
+const entities = { [C.KEY_HOUSE_CONTEXT]: 'sensor.renamed_context' };
 
 test('shows one section per context, gated by the resolved house context entity', () => {
   const { views } = buildDashboard(entities, {});
@@ -27,7 +28,7 @@ test('shows one section per context, gated by the resolved house context entity'
 
 test('shows the ETA banner across house contexts only when the car is heading home', () => {
   const car = 'sensor.renamed_car_context';
-  const [header] = buildDashboard({ ...entities, car_context: car }, {}).views[0].sections;
+  const [header] = buildDashboard({ ...entities, [C.KEY_CAR_CONTEXT]: car }, {}).views[0].sections;
   expect(header).not.toHaveProperty('visibility');
   expect(header.cards).toContainEqual(expect.objectContaining({
     type: 'custom:dynamic-dashboard-eta-banner',
@@ -40,21 +41,21 @@ test('shows the ETA banner across house contexts only when the car is heading ho
 
 const fullEntities = {
   ...entities,
-  car_context: 'sensor.car_context',
-  lights_on: 'sensor.lights_on',
-  doors_open: 'sensor.doors_open',
-  all_clear: 'binary_sensor.all_clear',
+  [C.KEY_CAR_CONTEXT]: 'sensor.car_context',
+  [C.KEY_LIGHTS_ON]: 'sensor.lights_on',
+  [C.KEY_DOORS_OPEN]: 'sensor.doors_open',
+  [C.KEY_ALL_CLEAR]: 'binary_sensor.all_clear',
 };
 const fullOptions = {
-  weather: 'weather.home',
-  calendar: 'calendar.family',
-  car_battery: 'sensor.battery',
-  car_range: 'sensor.range',
-  car_cable: 'binary_sensor.cable',
-  preheat: 'sensor.preheat',
-  lights: ['light.hall', 'light.desk'],
-  media: ['media_player.tv'],
-  pv_sensors: ['sensor.solar'],
+  [C.CONF_WEATHER]: 'weather.home',
+  [C.CONF_CALENDAR]: 'calendar.family',
+  [C.CONF_CAR_BATTERY]: 'sensor.battery',
+  [C.CONF_CAR_RANGE]: 'sensor.range',
+  [C.CONF_CAR_CABLE]: 'binary_sensor.cable',
+  [C.CONF_PREHEAT]: 'sensor.preheat',
+  [C.CONF_LIGHTS]: ['light.hall', 'light.desk'],
+  [C.CONF_MEDIA]: ['media_player.tv'],
+  [C.CONF_PV_SENSORS]: ['sensor.solar'],
 };
 
 function contextCards(...args: Parameters<typeof buildDashboard>) {
@@ -67,7 +68,6 @@ test('fills each context with its configured information and controls', () => {
   const sections = contextCards(fullEntities, fullOptions);
   const content = Object.fromEntries(Object.entries(sections).map(([context, cards]) => [context,
     cards.flatMap((card) => {
-      if (card.type === 'calendar' && 'entities' in card) return card.entities;
       if (['tile', 'weather-forecast'].includes(card.type) && 'entity' in card && card.entity) return [card.entity];
       return [];
     }).sort(),
@@ -83,6 +83,25 @@ test('fills each context with its configured information and controls', () => {
   });
   expect(sections.leaving).toContainEqual(expect.objectContaining({ type: 'heading', heading: 'Heading out?' }));
   expect(sections.arriving).toContainEqual(expect.objectContaining({ type: 'heading', heading: 'Welcome home' }));
+});
+
+test('shows the next calendar event in a large tile, without calendar navigation', () => {
+  const { morning } = contextCards(fullEntities, fullOptions);
+  expect(morning).toContainEqual(expect.objectContaining({
+    type: 'tile', entity: 'calendar.family', state_content: C.ATTR_CALENDAR_MESSAGE,
+    grid_options: { columns: 6, rows: 2 },
+    icon_tap_action: { action: 'none' },
+  }));
+  expect(morning).not.toContainEqual(expect.objectContaining({ type: 'calendar' }));
+});
+
+test('daytime shows charging instead of cable when configured, only at home', () => {
+  const { daytime } = contextCards(fullEntities, { ...fullOptions, [C.CONF_CAR_CHARGING]: 'sensor.charging' });
+  expect(daytime).toContainEqual(expect.objectContaining({
+    type: 'tile', entity: 'sensor.charging',
+    visibility: [{ condition: 'state', entity: 'sensor.car_context', state: 'home' }],
+  }));
+  expect(daytime).not.toContainEqual(expect.objectContaining({ entity: 'binary_sensor.cable' }));
 });
 
 test('uses positive home visibility on every car tile', () => {
@@ -101,7 +120,7 @@ test('uses positive home visibility on every car tile', () => {
 
 test('groups configured lights by area in daytime and evening, including unassigned lights', () => {
   const sections = contextCards(fullEntities, {
-    lights: ['light.hall', 'light.desk', 'light.pendant', 'light.lamp'],
+    [C.CONF_LIGHTS]: ['light.hall', 'light.desk', 'light.pendant', 'light.lamp'],
   }, {
     entities: {
       'light.hall': { area_id: 'hall', device_id: 'office_device' },
@@ -123,21 +142,21 @@ test('offers large All off buttons that call the dashboard service, and turns on
   for (const context of ['leaving', 'away']) {
     expect(sections[context]).toContainEqual(expect.objectContaining({
       type: 'button', name: 'All off', grid_options: { columns: 12, rows: 2 },
-      tap_action: { action: 'perform-action', perform_action: 'dynamic_dashboard.lights_off' },
+      tap_action: { action: 'perform-action', perform_action: `${C.DOMAIN}.${C.SERVICE_LIGHTS_OFF}` },
     }));
   }
   expect(sections.arriving).toContainEqual(expect.objectContaining({
     type: 'button', name: 'Lights on', grid_options: { columns: 12, rows: 2 },
     tap_action: {
-      action: 'perform-action', perform_action: 'light.turn_on',
-      target: { entity_id: ['light.hall', 'light.desk'] },
+      action: 'perform-action', perform_action: `${C.HA_LIGHT}.${C.SERVICE_TURN_ON}`,
+      target: { [C.ATTR_ENTITY_ID]: ['light.hall', 'light.desk'] },
     },
-    visibility: [{ condition: 'state', entity: 'sun.sun', state: 'below_horizon' }],
+    visibility: [{ condition: 'state', entity: C.SUN_ENTITY_ID, state: 'below_horizon' }],
   }));
 });
 
 test('keeps core checks but omits optional content with a minimal configuration', () => {
-  const { car_context, ...minimal } = fullEntities;
+  const { [C.KEY_CAR_CONTEXT]: _car, ...minimal } = fullEntities;
   const sections = contextCards(minimal, {});
   const tiles = Object.fromEntries(Object.entries(sections).map(([context, cards]) => [context,
     cards.flatMap((card) => card.type === 'tile' && 'entity' in card ? [card.entity] : []),
@@ -152,7 +171,7 @@ test('keeps core checks but omits optional content with a minimal configuration'
 });
 
 test('shows only a setup hint if the house context entity is missing', () => {
-  const { views } = buildDashboard({ car_context: 'sensor.car' }, {});
+  const { views } = buildDashboard({ [C.KEY_CAR_CONTEXT]: 'sensor.car' }, {});
   expect(views[0].sections).toEqual([{
     type: 'grid',
     cards: [{ type: 'markdown', content: expect.stringMatching(/set up.*dynamic dashboard/i) }],
@@ -161,10 +180,10 @@ test('shows only a setup hint if the house context entity is missing', () => {
 
 test('passes weather to the header only when configured', () => {
   const persons = ['person.alex', 'person.jamie'];
-  const withoutWeather = buildDashboard(entities, { persons });
-  expect(withoutWeather.views[0].sections[0].cards[0]).toMatchObject({ persons });
-  expect(withoutWeather.views[0].sections[0].cards[0]).not.toHaveProperty('weather');
+  const withoutWeather = buildDashboard(entities, { [C.CONF_PERSONS]: persons });
+  expect(withoutWeather.views[0].sections[0].cards[0]).toMatchObject({ [C.CONF_PERSONS]: persons });
+  expect(withoutWeather.views[0].sections[0].cards[0]).not.toHaveProperty(C.CONF_WEATHER);
 
-  const withWeather = buildDashboard(entities, { persons, weather: 'weather.home' });
-  expect(withWeather.views[0].sections[0].cards[0]).toMatchObject({ weather: 'weather.home', persons });
+  const withWeather = buildDashboard(entities, { [C.CONF_PERSONS]: persons, [C.CONF_WEATHER]: 'weather.home' });
+  expect(withWeather.views[0].sections[0].cards[0]).toMatchObject({ [C.CONF_WEATHER]: 'weather.home', [C.CONF_PERSONS]: persons });
 });

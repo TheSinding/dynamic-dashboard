@@ -16,16 +16,11 @@ async def async_setup_entry(
     entities: list[BinarySensorEntity] = [
         PresenceSensor(entry),
         CheckFlagSensor(entry, const.KEY_ALL_CLEAR, "mdi:check-circle-outline"),
+        CheckFlagSensor(entry, const.KEY_CAR_NEEDS_PLUG, "mdi:ev-plug-type2"),
+        CarUnsecuredSensor(entry),
+        CarPlugReminder(entry),
     ]
-    if entry.runtime_data.has_car:
-        entities.extend(
-            [
-                CheckFlagSensor(entry, const.KEY_CAR_NEEDS_PLUG, "mdi:ev-plug-type2"),
-                CarUnsecuredSensor(entry),
-                CarPlugReminder(entry),
-            ]
-        )
-    async_add_entities(entities)
+    async_add_entities(e for e in entities if entry.runtime_data.entity_enabled(e.translation_key))
 
 
 class PresenceSensor(DashboardOutputEntity, BinarySensorEntity):
@@ -40,7 +35,7 @@ class PresenceSensor(DashboardOutputEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"unavailable_sensors": list(self.coordinator.data.presence.unavailable)}
+        return {const.ATTR_UNAVAILABLE_SENSORS: list(self.coordinator.data.presence.unavailable)}
 
 
 class CheckFlagSensor(DashboardOutputEntity, BinarySensorEntity):
@@ -60,7 +55,7 @@ class CarUnsecuredSensor(CheckFlagSensor):
     @property
     def extra_state_attributes(self) -> dict:
         car = self.coordinator.data.car
-        return {"problems": list(car.problems) if car is not None else []}
+        return {const.ATTR_PROBLEMS: list(car.problems) if car is not None else []}
 
 
 class CarPlugReminder(DashboardOutputEntity, BinarySensorEntity):

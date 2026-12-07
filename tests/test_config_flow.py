@@ -19,6 +19,7 @@ CAR = {
     c.CONF_CAR_BATTERY: "sensor.car_battery",
     c.CONF_CAR_RANGE: "sensor.car_range",
     c.CONF_CAR_CABLE: "binary_sensor.charge_cable",
+    c.CONF_CAR_CHARGING: "sensor.charging",
     c.CONF_CAR_LOCK: "lock.car",
     c.CONF_CAR_COVERS: ["cover.trunk", "cover.windows"],
     c.CONF_CAR_NAV_ETA: "sensor.car_eta",
@@ -144,7 +145,11 @@ async def test_options_flow_prefills_each_step_and_reloads_after_saving(
     new_people = PEOPLE | {c.CONF_PERSONS: ["person.guest"]}
     new_checks = CHECKS | {c.CONF_LIGHTS: ["light.kitchen"]}
     new_content = {c.CONF_WEATHER: "weather.local"}
-    new_behaviour = old_behaviour | {c.CONF_FAST_POLLING: False, c.CONF_QUIET_MINUTES: 20}
+    new_behaviour = old_behaviour | {
+        c.CONF_FAST_POLLING: True,
+        c.CONF_QUIET_MINUTES: 20,
+        c.CONF_SNOOZE_MINUTES: c.MAX_SNOOZE_MINUTES,
+    }
     flow = hass.config_entries.options
     result = await flow.async_init(entry.entry_id)
     for step, original, updated in (

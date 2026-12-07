@@ -23,6 +23,7 @@ CONF_CAR_ONLINE: Final = "car_online"  # binary_sensor.*
 CONF_CAR_BATTERY: Final = "car_battery"  # sensor.*
 CONF_CAR_RANGE: Final = "car_range"  # sensor.*
 CONF_CAR_CABLE: Final = "car_cable"  # binary_sensor.*
+CONF_CAR_CHARGING: Final = "car_charging"  # sensor.*
 CONF_CAR_LOCK: Final = "car_lock"  # lock.*
 CONF_CAR_COVERS: Final = "car_covers"  # list[str] cover.*
 CONF_CAR_NAV_ETA: Final = "car_nav_eta"  # sensor.* (timestamp)
@@ -36,6 +37,7 @@ CAR_KEYS: Final = (
     CONF_CAR_BATTERY,
     CONF_CAR_RANGE,
     CONF_CAR_CABLE,
+    CONF_CAR_CHARGING,
     CONF_CAR_LOCK,
     CONF_CAR_COVERS,
     CONF_CAR_NAV_ETA,
@@ -85,7 +87,7 @@ DEFAULTS: Final[dict[str, object]] = {
     CONF_PLUG_THRESHOLD: 50,
     CONF_PLUG_REMINDER_DELAY: 10,
     CONF_CHIME_VOLUME: 0.3,
-    CONF_FAST_POLLING: True,
+    CONF_FAST_POLLING: False,
 }
 
 # --- Entity keys ---------------------------------------------------------------
@@ -106,16 +108,40 @@ KEY_BEDTIME_SNOOZE: Final = "bedtime_snooze"  # switch
 KEY_DASHBOARD_CHIME: Final = "dashboard_chime"  # switch
 KEY_HOUSE_CONTEXT_OVERRIDE: Final = "house_context_override"  # select
 KEY_DISMISS_CAR_PLUG_REMINDER: Final = "dismiss_car_plug_reminder"  # button
+CAR_ENTITY_KEYS: Final = frozenset(
+    {
+        KEY_CAR_CONTEXT,
+        KEY_CAR_NEEDS_PLUG,
+        KEY_CAR_PLUG_REMINDER,
+        KEY_CAR_UNSECURED,
+        KEY_DISMISS_CAR_PLUG_REMINDER,
+    }
+)
 
-# house_context attributes: since (iso), reason (str), latched (bool)
-# car_context attributes: eta (iso|None), minutes_left, distance_km, traffic_delay_min,
-#   battery, range_km, plugged, secured, problems (list), last_seen (iso)
+# --- Published attributes ----------------------------------------------------
+ATTR_SINCE: Final = "since"
+ATTR_REASON: Final = "reason"
+ATTR_LATCHED: Final = "latched"
+ATTR_ETA: Final = "eta"
+ATTR_MINUTES_LEFT: Final = "minutes_left"
+ATTR_DISTANCE_KM: Final = "distance_km"
+ATTR_TRAFFIC_DELAY_MIN: Final = "traffic_delay_min"
+ATTR_BATTERY: Final = "battery"
+ATTR_RANGE_KM: Final = "range_km"
+ATTR_PLUGGED: Final = "plugged"
+ATTR_SECURED: Final = "secured"
+ATTR_PROBLEMS: Final = "problems"
+ATTR_LAST_SEEN: Final = "last_seen"
+ATTR_ENTITIES: Final = "entities"
+ATTR_UNAVAILABLE_SENSORS: Final = "unavailable_sensors"
+ATTR_EXPIRES_AT: Final = "expires_at"
 
 # --- Services --------------------------------------------------------------------
 SERVICE_LIGHTS_OFF: Final = "lights_off"
 SERVICE_GOOD_NIGHT: Final = "good_night"
 SERVICE_SNOOZE: Final = "snooze"  # optional field "minutes"
 ATTR_MINUTES: Final = "minutes"
+MAX_SNOOZE_MINUTES: Final = 24 * 60
 
 # --- Frontend --------------------------------------------------------------------
 URL_BASE: Final = "/dynamic_dashboard"
@@ -123,4 +149,20 @@ FRONTEND_JS: Final = f"{URL_BASE}/dynamic-dashboard.js"
 CHIME_URL: Final = f"{URL_BASE}/chime.mp3"
 # Websocket command returning the entry's options + entity_id map:
 # {"type": "dynamic_dashboard/config"} -> {"options": {...}, "entities": {key: entity_id}}
-WS_CONFIG: Final = "dynamic_dashboard/config"
+WS_CONFIG: Final = f"{DOMAIN}/config"
+WS_OPTIONS: Final = "options"
+
+# Home Assistant fields and actions used by the frontend (no HA build dependency).
+ATTR_ENTITY_ID: Final = "entity_id"
+ATTR_FRIENDLY_NAME: Final = "friendly_name"
+ATTR_TEMPERATURE: Final = "temperature"
+ATTR_TEMPERATURE_UNIT: Final = "temperature_unit"
+ATTR_CALENDAR_MESSAGE: Final = "message"
+HA_BUTTON: Final = "button"
+HA_LIGHT: Final = "light"
+HA_LOCK: Final = "lock"
+HA_MEDIA_PLAYER: Final = "media_player"
+SERVICE_PRESS: Final = "press"
+SERVICE_LOCK: Final = "lock"
+SERVICE_TURN_ON: Final = "turn_on"
+SERVICE_TURN_OFF: Final = "turn_off"

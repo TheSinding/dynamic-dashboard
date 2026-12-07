@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prebuild": "python3 ../scripts/gen_contract.py",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

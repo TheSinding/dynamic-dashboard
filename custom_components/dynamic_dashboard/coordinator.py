@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, cast
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
+from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import convert
@@ -80,8 +82,6 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         self._entry_door_id: str | None = self._options.get(const.CONF_ENTRY_DOOR) or None
         self._entry_door_opened: engine.EntitySnapshot | None = None
         self._car_tracker_id: str | None = self._options.get(const.CONF_CAR_TRACKER) or None
-        self._car_arrived_at: datetime | None = None
-        self._reminder_dismissed_at: datetime | None = None
         options = const.DEFAULTS | self._options
         self._fast_polling = bool(options[const.CONF_FAST_POLLING])
         self._plug_threshold = cast(float, options[const.CONF_PLUG_THRESHOLD])
@@ -103,10 +103,9 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
     @callback
     def async_start(self, entry: DashboardEntry) -> None:
         """Seed the output and bind subscriptions to the entry lifetime."""
-        if self._entry_door_id is not None:
-            self._track_door_opening(self.hass.states.get(self._entry_door_id))
-        if self._car_tracker_id is not None:
-            self._track_arrival(self.hass.states.get(self._car_tracker_id))
+        door = self._snapshot(self._entry_door_id)
+        if door is not None and door.state in (STATE_ON, STATE_OFF):
+            self._entry_door_opened = door
         self.async_recompute()
         entry.async_on_unload(
             async_track_state_change_event(
@@ -133,45 +132,29 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
             targets = list(
                 dict.fromkeys(eid for key in _FAST_POLL_KEYS for eid in self._source_ids(key))
             )
-            self.hass.async_create_task(
+            assert self.config_entry is not None
+            self.config_entry.async_create_background_task(
+                self.hass,
                 self.hass.services.async_call(
-                    "homeassistant", "update_entity", {"entity_id": targets}
-                )
+                    "homeassistant", "update_entity", {ATTR_ENTITY_ID: targets}, blocking=True
+                ),
+                "refresh dashboard car sources",
             )
 
-    @property
-    def has_car(self) -> bool:
-        """Whether the entry has a configured car tracker."""
-        return self._car_tracker_id is not None
+    def entity_enabled(self, key: str | None) -> bool:
+        """Whether the entry provides an entity for this translation key."""
+        return self._car_tracker_id is not None or key not in const.CAR_ENTITY_KEYS
 
     @callback
     def _async_source_changed(self, event: Event[EventStateChangedData]) -> None:
         entity_id, state = event.data["entity_id"], event.data["new_state"]
         if entity_id == self._entry_door_id:
             self._track_door_opening(state)
-        if entity_id == self._car_tracker_id:
-            self._track_arrival(state)
         self.async_recompute()
 
     def _track_door_opening(self, door: State | None) -> None:
         if door is not None and door.state == STATE_ON:
             self._entry_door_opened = _snapshot_state(door)
-
-    def _track_arrival(self, tracker: State | None) -> None:
-        # A tracker outage doesn't end a home visit or re-arm a dismissed reminder.
-        if tracker is None or tracker.state in engine.UNAVAILABLE_STATES:
-            return
-        if tracker.state != engine.HOME:
-            self._car_arrived_at = None
-        elif self._car_arrived_at is None:
-            self._car_arrived_at = tracker.last_changed
-            self._reminder_dismissed_at = None
-
-    @callback
-    def async_dismiss_car_plug_reminder(self) -> None:
-        """Dismiss the reminder for the current home visit."""
-        self._reminder_dismissed_at = dt_util.utcnow()
-        self.async_recompute()
 
     @callback
     def async_add_transition_listener(
@@ -212,6 +195,18 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         entity_id = self.control_entity_id(key)
         state = self.hass.states.get(entity_id) if entity_id else None
         return state.state if state else None
+
+    async def async_snooze(self, minutes: int | None, context: Context) -> None:
+        """Snooze on behalf of an authorized service caller."""
+        switch = self.snooze_switch
+        if switch is None:
+            raise HomeAssistantError("The bedtime snooze switch is not available")
+        if context.user_id is not None:
+            user = await self.hass.auth.async_get_user(context.user_id)
+            if user is None or not user.permissions.check_entity(switch.entity_id, POLICY_CONTROL):
+                raise Unauthorized(context=context, entity_id=switch.entity_id)
+        switch.async_set_context(context)
+        await switch.async_snooze_for(minutes)
 
     @property
     def snoozed(self) -> bool:
@@ -281,12 +276,16 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
                 plug_threshold=self._plug_threshold,
             )
         )
+        last_press = self._control_state(const.KEY_DISMISS_CAR_PLUG_REMINDER)
+        dismissed_at = dt_util.parse_datetime(last_press) if last_press else None
         reminder = engine.evaluate_reminder(
             engine.ReminderInput(
                 now=now,
                 car=car,
-                arrived_at=self._car_arrived_at,
-                dismissed_at=self._reminder_dismissed_at,
+                arrived_at=tracker.last_changed
+                if tracker and tracker.state == engine.HOME
+                else None,
+                dismissed_at=dismissed_at if dismissed_at and dismissed_at.tzinfo else None,
                 house_state=house.state,
                 plug_threshold=self._plug_threshold,
                 delay_minutes=self._reminder_delay,

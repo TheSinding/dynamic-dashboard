@@ -29,6 +29,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: python3 ../scripts/gen_contract.py --check
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

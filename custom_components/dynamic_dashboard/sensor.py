@@ -18,10 +18,9 @@ async def async_setup_entry(
         CheckCountSensor(entry, const.KEY_LIGHTS_ON, "mdi:lightbulb-group"),
         CheckCountSensor(entry, const.KEY_DOORS_OPEN, "mdi:door-open"),
         CheckCountSensor(entry, const.KEY_MEDIA_ON, "mdi:television"),
+        CarContextSensor(entry),
     ]
-    if entry.runtime_data.has_car:
-        entities.append(CarContextSensor(entry))
-    async_add_entities(entities)
+    async_add_entities(e for e in entities if entry.runtime_data.entity_enabled(e.translation_key))
 
 
 class HouseContextSensor(DashboardOutputEntity, SensorEntity):
@@ -40,7 +39,11 @@ class HouseContextSensor(DashboardOutputEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         house = self.coordinator.data.house
-        return {"since": house.since.isoformat(), "reason": house.reason, "latched": house.latched}
+        return {
+            const.ATTR_SINCE: house.since.isoformat(),
+            const.ATTR_REASON: house.reason,
+            const.ATTR_LATCHED: house.latched,
+        }
 
 
 class CarContextSensor(DashboardOutputEntity, SensorEntity):
@@ -66,16 +69,16 @@ class CarContextSensor(DashboardOutputEntity, SensorEntity):
     def extra_state_attributes(self) -> dict:
         car = self._car
         return {
-            "eta": car.eta.isoformat() if car.eta is not None else None,
-            "minutes_left": car.minutes_left,
-            "distance_km": car.distance_km,
-            "traffic_delay_min": car.traffic_delay_min,
-            "battery": car.battery,
-            "range_km": car.range_km,
-            "plugged": car.plugged,
-            "secured": car.secured,
-            "problems": list(car.problems),
-            "last_seen": car.last_seen.isoformat(),
+            const.ATTR_ETA: car.eta.isoformat() if car.eta is not None else None,
+            const.ATTR_MINUTES_LEFT: car.minutes_left,
+            const.ATTR_DISTANCE_KM: car.distance_km,
+            const.ATTR_TRAFFIC_DELAY_MIN: car.traffic_delay_min,
+            const.ATTR_BATTERY: car.battery,
+            const.ATTR_RANGE_KM: car.range_km,
+            const.ATTR_PLUGGED: car.plugged,
+            const.ATTR_SECURED: car.secured,
+            const.ATTR_PROBLEMS: list(car.problems),
+            const.ATTR_LAST_SEEN: car.last_seen.isoformat(),
         }
 
 
@@ -92,4 +95,4 @@ class CheckCountSensor(DashboardOutputEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"entities": list(self._entities)}
+        return {const.ATTR_ENTITIES: list(self._entities)}

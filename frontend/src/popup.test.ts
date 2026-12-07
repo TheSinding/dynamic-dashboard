@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
 import type { LitElement } from 'lit';
 import { afterEach, expect, test, vi } from 'vitest';
+import * as C from './contract';
 import { buildDashboard, type DashboardOptions } from './dashboard';
 import './index';
 
 const entities = {
-  house_context: 'sensor.house', car_context: 'sensor.car', lights_on: 'sensor.lights',
-  doors_open: 'sensor.doors', media_on: 'sensor.media', all_clear: 'binary_sensor.clear',
-  car_needs_plug: 'binary_sensor.needs_plug', car_unsecured: 'binary_sensor.unsecured',
-  car_plug_reminder: 'binary_sensor.reminder', dismiss_car_plug_reminder: 'button.dismiss',
+  [C.KEY_HOUSE_CONTEXT]: 'sensor.house', [C.KEY_CAR_CONTEXT]: 'sensor.car', [C.KEY_LIGHTS_ON]: 'sensor.lights',
+  [C.KEY_DOORS_OPEN]: 'sensor.doors', [C.KEY_MEDIA_ON]: 'sensor.media', [C.KEY_ALL_CLEAR]: 'binary_sensor.clear',
+  [C.KEY_CAR_NEEDS_PLUG]: 'binary_sensor.needs_plug', [C.KEY_CAR_UNSECURED]: 'binary_sensor.unsecured',
+  [C.KEY_CAR_PLUG_REMINDER]: 'binary_sensor.reminder', [C.KEY_DISMISS_CAR_PLUG_REMINDER]: 'button.dismiss',
+  [C.KEY_BEDTIME_SNOOZE]: 'switch.snooze',
 };
 type States = Record<string, { state: string; attributes: Record<string, unknown> }>;
 const state = (state: string, attributes = {}) => ({ state, attributes });
@@ -52,6 +54,23 @@ function mountPopup(options: DashboardOptions = {}) {
 
 afterEach(() => document.body.replaceChildren());
 
+test('strategy uses the permission-filtered entity IDs from the WebSocket response', async () => {
+  const strategy = customElements.get('ll-strategy-dashboard-dynamic-dashboard') as unknown as {
+    generate(config: { type: string }, hass: unknown): Promise<ReturnType<typeof buildDashboard>>;
+  };
+  const hass = {
+    entities: {
+      'sensor.unreadable': {
+        [C.ATTR_ENTITY_ID]: 'sensor.unreadable', platform: C.DOMAIN, translation_key: C.KEY_HOUSE_CONTEXT,
+      },
+    },
+    callWS: vi.fn().mockResolvedValue({ [C.WS_OPTIONS]: {}, [C.ATTR_ENTITIES]: { [C.KEY_HOUSE_CONTEXT]: 'sensor.readable' } }),
+  };
+  const dashboard = await strategy.generate({ type: 'custom:dynamic-dashboard' }, hass);
+  expect(hass.callWS).toHaveBeenCalledWith({ type: C.WS_CONFIG });
+  expect(dashboard.views[0].sections[0].cards[0]).toMatchObject({ entity: 'sensor.readable' });
+});
+
 test('opens bedtime on entry and closes without calling a service on exit', async () => {
   const popup = mountPopup();
   await popup.update({ [entities.house_context]: state('evening') });
@@ -86,19 +105,17 @@ test('Good night calls the composite service', async () => {
   const popup = mountPopup();
   await popup.update(bedtime);
   await popup.click('Good night');
-  expect(popup.callService).toHaveBeenCalledExactlyOnceWith('dynamic_dashboard', 'good_night', {});
+  expect(popup.callService).toHaveBeenCalledExactlyOnceWith(C.DOMAIN, C.SERVICE_GOOD_NIGHT, {});
 });
 
-test('Not yet snoozes and closes until the next bedtime, even with the override held', async () => {
+test('Not yet closes during snooze and reopens at expiry with the bedtime override held', async () => {
   const popup = mountPopup();
   await popup.update(bedtime);
   await popup.click('Not yet');
-  expect(popup.callService).toHaveBeenCalledExactlyOnceWith('dynamic_dashboard', 'snooze', {});
+  expect(popup.callService).toHaveBeenCalledExactlyOnceWith(C.DOMAIN, C.SERVICE_SNOOZE, {});
+  await popup.update({ ...bedtime, [entities.bedtime_snooze]: state('on'), [entities.car_plug_reminder]: state('on') });
   expect(popup.dialog()?.open).toBe(false);
-  await popup.update({ ...bedtime, [entities.car_plug_reminder]: state('on') });
-  expect(popup.dialog()?.open).toBe(false);
-  await popup.update({ [entities.house_context]: state('evening') });
-  await popup.update(bedtime);
+  await popup.update({ ...bedtime, [entities.bedtime_snooze]: state('off') });
   expect(popup.dialog()?.open).toBe(true);
 });
 
@@ -107,7 +124,8 @@ test.each(['close button', 'Escape'])('manual close via %s snoozes bedtime', asy
   await popup.update(bedtime);
   if (method === 'Escape') await popup.cancel();
   else await popup.click('Close');
-  expect(popup.callService).toHaveBeenCalledExactlyOnceWith('dynamic_dashboard', 'snooze', {});
+  expect(popup.callService).toHaveBeenCalledExactlyOnceWith(C.DOMAIN, C.SERVICE_SNOOZE, {});
+  await popup.update({ ...bedtime, [entities.bedtime_snooze]: state('on') });
   expect(popup.dialog()?.open).toBe(false);
 });
 
@@ -115,7 +133,7 @@ test('OK presses the configured reminder dismiss button', async () => {
   const popup = mountPopup();
   await popup.update({ [entities.car_plug_reminder]: state('on') });
   await popup.click('OK');
-  expect(popup.callService).toHaveBeenCalledExactlyOnceWith('button', 'press', { entity_id: 'button.dismiss' });
+  expect(popup.callService).toHaveBeenCalledExactlyOnceWith(C.HA_BUTTON, C.SERVICE_PRESS, { [C.ATTR_ENTITY_ID]: 'button.dismiss' });
 });
 
 test('only shows lights when the count is positive and Off calls lights_off', async () => {
@@ -124,24 +142,24 @@ test('only shows lights when the count is positive and Off calls lights_off', as
   expect(popup.dialog()?.textContent).not.toContain('Lights on');
   await popup.update({ ...bedtime, [entities.lights_on]: state('2') });
   await popup.click('Off', 'Lights on');
-  expect(popup.callService).toHaveBeenCalledExactlyOnceWith('dynamic_dashboard', 'lights_off', {});
+  expect(popup.callService).toHaveBeenCalledExactlyOnceWith(C.DOMAIN, C.SERVICE_LIGHTS_OFF, {});
 });
 
 test('shows active media only and Off targets those media players', async () => {
   const popup = mountPopup();
   await popup.update({ ...bedtime, [entities.media_on]: state('unavailable') });
   expect(popup.dialog()?.textContent).not.toContain('Media on');
-  await popup.update({ ...bedtime, [entities.media_on]: state('2', { entities: ['media_player.tv', 'media_player.radio'] }) });
+  await popup.update({ ...bedtime, [entities.media_on]: state('2', { [C.ATTR_ENTITIES]: ['media_player.tv', 'media_player.radio'] }) });
   await popup.click('Off', 'Media on');
-  expect(popup.callService).toHaveBeenCalledExactlyOnceWith('media_player', 'turn_off', {
-    entity_id: ['media_player.tv', 'media_player.radio'],
+  expect(popup.callService).toHaveBeenCalledExactlyOnceWith(C.HA_MEDIA_PLAYER, C.SERVICE_TURN_OFF, {
+    [C.ATTR_ENTITY_ID]: ['media_player.tv', 'media_player.radio'],
   });
 });
 
 test('lists open doors by friendly name with entity ID fallback, and shows all-clear when resolved', async () => {
   const popup = mountPopup();
-  await popup.update({ ...bedtime, [entities.doors_open]: state('2', { entities: ['binary_sensor.entry', 'binary_sensor.garage'] }),
-    'binary_sensor.entry': state('on', { friendly_name: 'Front door' }), [entities.all_clear]: state('off'),
+  await popup.update({ ...bedtime, [entities.doors_open]: state('2', { [C.ATTR_ENTITIES]: ['binary_sensor.entry', 'binary_sensor.garage'] }),
+    'binary_sensor.entry': state('on', { [C.ATTR_FRIENDLY_NAME]: 'Front door' }), [entities.all_clear]: state('off'),
   });
   expect(popup.dialog()?.textContent).toContain('Doors open: Front door, binary_sensor.garage');
   expect(popup.dialog()?.textContent).not.toContain('All good');
@@ -151,7 +169,7 @@ test('lists open doors by friendly name with entity ID fallback, and shows all-c
 });
 
 const car = { [entities.car_context]: state('home', {
-  battery: 34, last_seen: new Date(2026, 11, 6, 21, 5).toISOString(),
+  [C.ATTR_BATTERY]: 34, [C.ATTR_LAST_SEEN]: new Date(2026, 11, 6, 21, 5).toISOString(),
 }) };
 
 test('shows the car plug row only when needed, with battery and last-seen time', async () => {
@@ -163,11 +181,11 @@ test('shows the car plug row only when needed, with battery and last-seen time',
 });
 
 test('shows the unsecured-car row with last-seen time and Lock targets the configured lock', async () => {
-  const popup = mountPopup({ car_lock: 'lock.renamed_car' });
+  const popup = mountPopup({ [C.CONF_CAR_LOCK]: 'lock.renamed_car' });
   await popup.update({ ...bedtime, ...car, [entities.car_unsecured]: state('off') });
   expect(popup.dialog()?.textContent).not.toContain('Car unsecured');
   await popup.update({ ...bedtime, ...car, [entities.car_unsecured]: state('on') });
   expect(popup.dialog()?.textContent).toContain('Car unsecured (as of 21:05)');
   await popup.click('Lock', 'Car unsecured');
-  expect(popup.callService).toHaveBeenCalledExactlyOnceWith('lock', 'lock', { entity_id: 'lock.renamed_car' });
+  expect(popup.callService).toHaveBeenCalledExactlyOnceWith(C.HA_LOCK, C.SERVICE_LOCK, { [C.ATTR_ENTITY_ID]: 'lock.renamed_car' });
 });

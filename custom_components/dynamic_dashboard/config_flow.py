@@ -58,6 +58,7 @@ _CAR = p.Schema(
         p.Optional(c.CONF_CAR_BATTERY): _entity("sensor"),
         p.Optional(c.CONF_CAR_RANGE): _entity("sensor"),
         p.Optional(c.CONF_CAR_CABLE): _entity("binary_sensor"),
+        p.Optional(c.CONF_CAR_CHARGING): _entity("sensor"),
         p.Optional(c.CONF_CAR_LOCK): _entity("lock"),
         p.Optional(c.CONF_CAR_COVERS): _entity("cover", multiple=True),
         p.Optional(c.CONF_CAR_NAV_ETA): _entity("sensor", device_class="timestamp"),
@@ -98,7 +99,12 @@ _MINUTES = (
 _BEHAVIOUR = p.Schema(
     {
         **{p.Required(key, default=c.DEFAULTS[key]): s.TimeSelector() for key in _TIMES},
-        **{p.Required(key, default=c.DEFAULTS[key]): _number() for key in _MINUTES},
+        **{
+            p.Required(key, default=c.DEFAULTS[key]): _number(
+                maximum=c.MAX_SNOOZE_MINUTES if key == c.CONF_SNOOZE_MINUTES else None
+            )
+            for key in _MINUTES
+        },
         p.Required(c.CONF_PLUG_THRESHOLD, default=c.DEFAULTS[c.CONF_PLUG_THRESHOLD]): _number(
             maximum=100
         ),

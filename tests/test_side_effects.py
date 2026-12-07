@@ -1,5 +1,6 @@
 """Dashboard side effects observed through Home Assistant boundaries."""
 
+from asyncio import Event, wait_for
 from datetime import timedelta
 
 import pytest
@@ -7,9 +8,9 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
-from custom_components.dynamic_dashboard.const import DOMAIN
+from custom_components.dynamic_dashboard import const as c
 
-from .test_entities import setup_dashboard
+from .helpers import setup_dashboard
 
 
 @pytest.mark.parametrize(
@@ -38,13 +39,13 @@ async def test_chime_plays_once_per_transition_and_stays_silent_when_off(
     await setup_dashboard(
         hass,
         {
-            "chime_player": "media_player.primary",
-            "chime_fallback": "media_player.backup",
-            "chime_volume": 0.21,
-            "car_tracker": tracker,
-            "car_battery": "sensor.battery",
-            "car_cable": cable,
-            "plug_reminder_delay": 0,
+            c.CONF_CHIME_PLAYER: "media_player.primary",
+            c.CONF_CHIME_FALLBACK: "media_player.backup",
+            c.CONF_CHIME_VOLUME: 0.21,
+            c.CONF_CAR_TRACKER: tracker,
+            c.CONF_CAR_BATTERY: "sensor.battery",
+            c.CONF_CAR_CABLE: cable,
+            c.CONF_PLUG_REMINDER_DELAY: 0,
         },
     )
     assert not volume and not play
@@ -71,7 +72,7 @@ async def test_chime_plays_once_per_transition_and_stays_silent_when_off(
     assert [dict(call.data) for call in play] == [
         {
             "entity_id": player,
-            "media_content_id": "http://ha.example.test:8123/dynamic_dashboard/chime.mp3",
+            "media_content_id": f"{hass.config.internal_url}{c.CHIME_URL}",
             "media_content_type": "music",
         }
     ]
@@ -91,16 +92,51 @@ async def test_chime_plays_once_per_transition_and_stays_silent_when_off(
     assert len(volume) == len(play) == 2
 
 
+async def test_unload_cancels_an_in_flight_chime(hass):
+    hass.config.internal_url = "http://ha.example.test:8123"
+    player = "media_player.chime"
+    hass.states.async_set(player, "idle")
+    async_mock_service(hass, c.HA_MEDIA_PLAYER, "volume_set")
+    started, cancelled, release = Event(), Event(), Event()
+
+    async def play(_call):
+        started.set()
+        try:
+            await release.wait()
+        finally:
+            cancelled.set()
+
+    hass.services.async_register(c.HA_MEDIA_PLAYER, "play_media", play)
+    entry = await setup_dashboard(hass, {c.CONF_CHIME_PLAYER: player})
+    try:
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {
+                c.ATTR_ENTITY_ID: "select.dynamic_dashboard_house_context_override",
+                "option": "bedtime",
+            },
+            blocking=True,
+        )
+        await wait_for(started.wait(), timeout=2)
+        assert await wait_for(hass.config_entries.async_unload(entry.entry_id), timeout=2)
+        assert cancelled.is_set()
+    finally:
+        release.set()
+
+
 async def test_missing_entity_repair_waits_for_startup_and_clears_on_return(hass, freezer):
     hass.states.async_set("light.unavailable", "unavailable")
-    await setup_dashboard(hass, {"lights": ["light.missing", "light.unavailable", "light.late"]})
+    await setup_dashboard(
+        hass, {c.CONF_LIGHTS: ["light.missing", "light.unavailable", "light.late"]}
+    )
     registry = ir.async_get(hass)
 
     def dashboard_issues():
         return {
             issue.translation_placeholders["entity_id"]
             for issue in registry.issues.values()
-            if issue.domain == DOMAIN
+            if issue.domain == c.DOMAIN
         }
 
     assert dashboard_issues() == set()

@@ -71,6 +71,7 @@
         "title": "Car",
         "description": "Leave every field empty to skip car features. To enable them, select a location tracker.",
         "data": {
+          "car_charging": "Charging state sensor",
           "car_tracker": "Location tracker",
           "car_speed": "Speed sensor",
           "car_online": "Online status sensor",
@@ -176,6 +177,7 @@
         "title": "Car",
         "description": "To disable car features, clear every car field. Otherwise, a location tracker is required.",
         "data": {
+          "car_charging": "Charging state sensor",
           "car_tracker": "Location tracker",
           "car_speed": "Speed sensor",
           "car_online": "Online status sensor",

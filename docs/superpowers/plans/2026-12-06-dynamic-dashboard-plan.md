@@ -41,7 +41,7 @@ Add car context (home / heading_home / away / unavailable, 200 m route check, 30
 
 ## Task 3 — Config flow & options flow
 
-Steps per spec Unit 1 with entity selectors and defaults; car step skippable; validation rules; options flow edits every step and reloads the entry. Translations for all fields.
+Steps per spec Unit 1 with entity selectors and defaults; car step skippable, with an optional charging-state sensor; validation rules; options flow edits every step and reloads the entry. Translations for all fields.
 
 Tests: happy path; skip car; validation errors; options change persists and reloads.
 
@@ -66,9 +66,9 @@ Tests: services call `light.turn_off` / `media_player.turn_off` / `lock.lock` on
 
 ## Task 6 — Fast car polling (gated)
 
-1. Probe on HA: with car awake/driving, `homeassistant.update_entity` on `device_tracker.fabia_location`; confirm `last_updated` and coordinates move.
-2. If yes: coordinator loop per spec Unit 4 (60 s, only while away and online/moving), behind the option.
-3. If no: remove option, document in README.
+1. Ship the coordinator loop per spec Unit 4 (60 s, only while away and online/moving) behind an option that defaults to off.
+2. Before opting in, use the README steps to probe `homeassistant.update_entity` on the configured tracker while the car is awake and moving. Confirm it fetches fresh data, not just a normal scheduled update.
+3. If verified, enable Fast car polling and verify update cadence and normal car sleep; otherwise leave the option off.
 
 **Verify:** test with mocked service calls (starts/stops correctly); on a real drive location updates ~60 s; car still sleeps when parked.
 
@@ -80,13 +80,13 @@ Tests: services call `light.turn_off` / `media_player.turn_off` / `lock.lock` on
 
 ## Task 8 — Context sections & ETA banner
 
-Fill each context per spec Unit 7 using standard tile/entity cards; lights grouped by area; ETA banner card; car card only when home. Portrait, ≥ 64 px targets.
+Fill each context per spec Unit 7 using standard tile/entity cards; lights grouped by area; ETA banner card; car card only when home. Use a next-event calendar tile in the morning and prefer the configured charging-state sensor over cable status in daytime. Portrait, ≥ 64 px targets.
 
 **Verify:** walk every override value on the tablet; readable from ~2 m; buttons call the right services.
 
 ## Task 9 — Pop-up card
 
-`dynamic-dashboard-popup`: bedtime and car-plug modals per spec Unit 7; conditional rows; actions; manual close → snooze; one modal at a time, bedtime wins.
+`dynamic-dashboard-popup`: bedtime and car-plug modals per spec Unit 7; conditional rows; actions; manual close → snooze; reopen after snooze if still at bedtime; one modal at a time, bedtime wins.
 
 **Verify:** override → `bedtime` opens modal within seconds (and chime); → `evening` closes it; manual close sets snooze; car-plug modal driven by reminder + dismiss.
 

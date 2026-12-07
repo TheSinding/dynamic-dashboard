@@ -1,10 +1,11 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
+import * as C from './contract';
 import type { DashboardEntities } from './dashboard';
 
 const TAG = 'dynamic-dashboard-popup';
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-type PopupConfig = { entities: DashboardEntities; car_lock?: string };
+type PopupConfig = { [C.ATTR_ENTITIES]: DashboardEntities; [C.CONF_CAR_LOCK]?: string };
 type Hass = {
   states: Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
   callService(domain: string, service: string, data: Record<string, unknown>): Promise<unknown>;
@@ -15,7 +16,6 @@ class DynamicDashboardPopup extends LitElement {
   @state() private config?: PopupConfig;
   @state() private pending = false;
   @state() private failed = false;
-  @state() private bedtimeDismissed = false;
   @query('dialog') private dialog?: HTMLDialogElement;
 
   static styles = css`
@@ -69,7 +69,7 @@ class DynamicDashboardPopup extends LitElement {
     super.disconnectedCallback();
   }
 
-  private entityId(key: string) { return this.config?.entities[key]; }
+  private entityId(key: string) { return this.config?.[C.ATTR_ENTITIES][key]; }
 
   private entityState(key: string) {
     const id = this.entityId(key);
@@ -77,8 +77,8 @@ class DynamicDashboardPopup extends LitElement {
   }
 
   private get mode() {
-    if (this.entityState('house_context')?.state === 'bedtime') return 'bedtime';
-    if (this.entityId('dismiss_car_plug_reminder') && this.entityState('car_plug_reminder')?.state === 'on') {
+    if (this.entityState(C.KEY_HOUSE_CONTEXT)?.state === 'bedtime') return 'bedtime';
+    if (this.entityId(C.KEY_DISMISS_CAR_PLUG_REMINDER) && this.entityState(C.KEY_CAR_PLUG_REMINDER)?.state === 'on') {
       return 'car-plug';
     }
   }
@@ -86,8 +86,8 @@ class DynamicDashboardPopup extends LitElement {
   protected updated() {
     if (!this.dialog) return;
     const mode = this.mode;
-    if (mode !== 'bedtime') this.bedtimeDismissed = false;
-    if (this.isConnected && mode && !this.bedtimeDismissed) {
+    const snoozed = mode === 'bedtime' && this.entityState(C.KEY_BEDTIME_SNOOZE)?.state === 'on';
+    if (this.isConnected && mode && !snoozed) {
       if (!this.dialog.open) this.dialog.showModal();
     } else if (this.dialog.open) {
       this.dialog.close();
@@ -110,10 +110,7 @@ class DynamicDashboardPopup extends LitElement {
   }
 
   private async snooze() {
-    if (this.mode === 'bedtime' && await this.call('dynamic_dashboard', 'snooze')) {
-      // A forced bedtime override can keep the context unchanged after snoozing.
-      this.bedtimeDismissed = this.mode === 'bedtime';
-    }
+    if (this.mode === 'bedtime') await this.call(C.DOMAIN, C.SERVICE_SNOOZE);
   }
 
   private count(key: string) { return Number(this.entityState(key)?.state) || 0; }
@@ -128,8 +125,8 @@ class DynamicDashboardPopup extends LitElement {
   }
 
   private get carDetails() {
-    const { battery, last_seen } = this.entityState('car_context')?.attributes ?? {};
-    const seen = typeof last_seen === 'string' ? Date.parse(last_seen) : NaN;
+    const { [C.ATTR_BATTERY]: battery, [C.ATTR_LAST_SEEN]: lastSeen } = this.entityState(C.KEY_CAR_CONTEXT)?.attributes ?? {};
+    const seen = typeof lastSeen === 'string' ? Date.parse(lastSeen) : NaN;
     return {
       battery: typeof battery === 'number' && Number.isFinite(battery) ? ` · ${battery}% battery` : '',
       asOf: Number.isFinite(seen) ? ` (as of ${clock.format(seen)})` : '',
@@ -138,22 +135,23 @@ class DynamicDashboardPopup extends LitElement {
 
   private checklist() {
     const { battery, asOf } = this.carDetails;
-    const lock = this.config?.car_lock;
-    const lights = this.count('lights_on');
-    const doors = this.count('doors_open');
-    const doorNames = this.list('doors_open', 'entities').map((id) => this.hass?.states[id]?.attributes.friendly_name ?? id);
-    const media = this.count('media_on');
-    const players = this.list('media_on', 'entities').filter((id) => id.startsWith('media_player.'));
+    const lock = this.config?.[C.CONF_CAR_LOCK];
+    const lights = this.count(C.KEY_LIGHTS_ON);
+    const doors = this.count(C.KEY_DOORS_OPEN);
+    const doorNames = this.list(C.KEY_DOORS_OPEN, C.ATTR_ENTITIES)
+      .map((id) => this.hass?.states[id]?.attributes[C.ATTR_FRIENDLY_NAME] ?? id);
+    const media = this.count(C.KEY_MEDIA_ON);
+    const players = this.list(C.KEY_MEDIA_ON, C.ATTR_ENTITIES).filter((id) => id.startsWith(`${C.HA_MEDIA_PLAYER}.`));
     return html`<ul>
-      ${lights > 0 ? html`<li><span>Lights on: ${lights}</span>${this.action('Off', 'dynamic_dashboard', 'lights_off')}</li>` : nothing}
-      ${this.entityState('car_needs_plug')?.state === 'on' ? html`<li>Plug in the car${battery}${asOf}</li>` : nothing}
-      ${this.entityState('car_unsecured')?.state === 'on' ? html`<li>
+      ${lights > 0 ? html`<li><span>Lights on: ${lights}</span>${this.action('Off', C.DOMAIN, C.SERVICE_LIGHTS_OFF)}</li>` : nothing}
+      ${this.entityState(C.KEY_CAR_NEEDS_PLUG)?.state === 'on' ? html`<li>Plug in the car${battery}${asOf}</li>` : nothing}
+      ${this.entityState(C.KEY_CAR_UNSECURED)?.state === 'on' ? html`<li>
         <span>Car unsecured${asOf}</span>
-        ${lock ? this.action('Lock', 'lock', 'lock', { entity_id: lock }) : nothing}
+        ${lock ? this.action('Lock', C.HA_LOCK, C.SERVICE_LOCK, { [C.ATTR_ENTITY_ID]: lock }) : nothing}
       </li>` : nothing}
       ${doors > 0 ? html`<li>Doors open: ${doorNames.join(', ') || doors}</li>` : nothing}
       ${media > 0 ? html`<li><span>Media on: ${media}</span>
-        ${players.length ? this.action('Off', 'media_player', 'turn_off', { entity_id: players }) : nothing}
+        ${players.length ? this.action('Off', C.HA_MEDIA_PLAYER, C.SERVICE_TURN_OFF, { [C.ATTR_ENTITY_ID]: players }) : nothing}
       </li>` : nothing}
     </ul>`;
   }
@@ -165,7 +163,7 @@ class DynamicDashboardPopup extends LitElement {
 
   render() {
     const bedtime = this.mode === 'bedtime';
-    const dismiss = this.entityId('dismiss_car_plug_reminder');
+    const dismiss = this.entityId(C.KEY_DISMISS_CAR_PLUG_REMINDER);
     const { battery, asOf } = this.carDetails;
     return html`<dialog aria-labelledby="popup-title" @cancel=${this.cancel}>
       <div class="content">
@@ -175,15 +173,15 @@ class DynamicDashboardPopup extends LitElement {
         </header>
         ${bedtime ? html`
           ${this.checklist()}
-          ${this.entityState('all_clear')?.state === 'on' ? html`<p>All good — sleep well</p>` : nothing}
+          ${this.entityState(C.KEY_ALL_CLEAR)?.state === 'on' ? html`<p>All good — sleep well</p>` : nothing}
           <footer>
             <button class="primary" ?disabled=${this.pending}
-              @click=${() => this.call('dynamic_dashboard', 'good_night')}>Good night</button>
+              @click=${() => this.call(C.DOMAIN, C.SERVICE_GOOD_NIGHT)}>Good night</button>
             <button ?disabled=${this.pending} @click=${this.snooze}>Not yet</button>
           </footer>
         ` : dismiss ? html`
           <p>Remember to plug in the car${battery}${asOf}.</p>
-          <footer>${this.action('OK', 'button', 'press', { entity_id: dismiss })}</footer>
+          <footer>${this.action('OK', C.HA_BUTTON, C.SERVICE_PRESS, { [C.ATTR_ENTITY_ID]: dismiss })}</footer>
         ` : nothing}
         ${this.failed ? html`<p role="alert">Action failed. Please try again.</p>` : nothing}
       </div>
