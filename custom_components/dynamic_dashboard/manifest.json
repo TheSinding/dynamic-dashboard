@@ -3,7 +3,7 @@
   "name": "Dynamic Dashboard",
   "codeowners": ["@TheSinding"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["http", "frontend"],
   "documentation": "https://github.com/TheSinding/dynamic-dashboard",
   "integration_type": "service",
   "iot_class": "calculated",

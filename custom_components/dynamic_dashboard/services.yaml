@@ -1,0 +1,19 @@
+lights_off:
+  name: Turn off lights
+  description: Turn off configured lights that are on.
+good_night:
+  name: Good night
+  description: Turn off configured lights and media that are on, and lock the car if unlocked.
+snooze:
+  name: Snooze bedtime
+  description: Temporarily snooze the bedtime prompt.
+  fields:
+    minutes:
+      name: Minutes
+      description: Snooze duration. Leave blank to use the configured duration.
+      selector:
+        number:
+          min: 1
+          max: 1440  # MAX_SNOOZE_MINUTES in const.py
+          step: 1
+          mode: box

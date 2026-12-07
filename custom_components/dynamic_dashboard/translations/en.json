@@ -1,15 +1,242 @@
 {
+  "entity": {
+    "sensor": {
+      "house_context": {
+        "name": "House context",
+        "state": {
+          "morning": "Morning",
+          "daytime": "Daytime",
+          "evening": "Evening",
+          "leaving": "Leaving",
+          "arriving": "Arriving",
+          "away": "Away",
+          "bedtime": "Bedtime"
+        }
+      },
+      "car_context": {
+        "name": "Car context",
+        "state": {
+          "home": "Home",
+          "heading_home": "Heading home",
+          "away": "Away",
+          "unavailable": "Unavailable"
+        }
+      },
+      "lights_on": {"name": "Lights on"},
+      "doors_open": {"name": "Doors open"},
+      "media_on": {"name": "Media on"}
+    },
+    "binary_sensor": {
+      "downstairs_presence": {"name": "Downstairs presence"},
+      "all_clear": {"name": "All clear"},
+      "car_needs_plug": {"name": "Car needs plug"},
+      "car_unsecured": {"name": "Car unsecured"},
+      "car_plug_reminder": {"name": "Car plug reminder"}
+    },
+    "button": {
+      "dismiss_car_plug_reminder": {"name": "Dismiss car plug reminder"}
+    },
+    "switch": {
+      "bedtime_snooze": {"name": "Bedtime snooze"},
+      "dashboard_chime": {"name": "Dashboard chime"}
+    },
+    "select": {
+      "house_context_override": {
+        "name": "House context override",
+        "state": {
+          "auto": "Automatic",
+          "morning": "Morning",
+          "daytime": "Daytime",
+          "evening": "Evening",
+          "leaving": "Leaving",
+          "arriving": "Arriving",
+          "away": "Away",
+          "bedtime": "Bedtime"
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {
-        "title": "Dynamic Dashboard",
+        "title": "People and presence",
+        "description": "Choose at least one person and one downstairs presence sensor.",
         "data": {
-          "name": "Name"
+          "persons": "People",
+          "presence_sensors": "Downstairs presence sensors",
+          "entry_door": "Entry door sensor"
+        }
+      },
+      "car": {
+        "title": "Car",
+        "description": "Leave every field empty to skip car features. To enable them, select a location tracker.",
+        "data": {
+          "car_charging": "Charging state sensor",
+          "car_tracker": "Location tracker",
+          "car_speed": "Speed sensor",
+          "car_online": "Online status sensor",
+          "car_battery": "Battery level sensor",
+          "car_range": "Remaining range sensor",
+          "car_cable": "Charge cable sensor",
+          "car_lock": "Car lock",
+          "car_covers": "Window, trunk and frunk covers",
+          "car_nav_eta": "Navigation arrival time sensor",
+          "car_nav_distance": "Navigation distance sensor",
+          "car_traffic_delay": "Traffic delay sensor",
+          "car_route": "Route destination tracker"
+        }
+      },
+      "checks": {
+        "title": "Bedtime checks",
+        "description": "Choose the lights, doors and media players to check at bedtime.",
+        "data": {
+          "lights": "Lights",
+          "doors": "Door sensors",
+          "media": "Media players"
+        }
+      },
+      "content": {
+        "title": "Dashboard content",
+        "description": "Choose any additional entities to show on the dashboard.",
+        "data": {
+          "weather": "Weather",
+          "calendar": "Calendar",
+          "pv_sensors": "Solar power sensors",
+          "preheat": "Pre-heat status entity"
+        }
+      },
+      "behaviour": {
+        "title": "Behaviour",
+        "data": {
+          "bedtime_start": "Bedtime window start",
+          "bedtime_end": "Bedtime window end",
+          "latch_end": "Bedtime latch end",
+          "morning_start": "Morning window start",
+          "morning_end": "Morning window end",
+          "quiet_minutes": "Quiet time before bedtime (minutes)",
+          "arriving_minutes": "Arriving window (minutes)",
+          "leaving_minutes": "Leaving window (minutes)",
+          "snooze_minutes": "Bedtime snooze (minutes)",
+          "plug_threshold": "Low car battery threshold (%)",
+          "plug_reminder_delay": "Plug reminder delay (minutes)",
+          "chime_player": "Chime player",
+          "chime_fallback": "Fallback chime player",
+          "chime_volume": "Chime volume (0 to 1)",
+          "fast_polling": "Poll the car more often while driving"
         }
       }
     },
+    "error": {
+      "persons_required": "Select at least one person.",
+      "presence_sensors_required": "Select at least one downstairs presence sensor.",
+      "car_tracker_required": "Select a location tracker or clear all car fields.",
+      "whole_minutes_required": "Enter a whole number of minutes."
+    },
     "abort": {
       "single_instance_allowed": "Dynamic Dashboard is already configured."
+    }
+  },
+  "issues": {
+    "missing_entity": {
+      "title": "Configured entity is missing",
+      "description": "Dynamic Dashboard cannot find `{entity_id}`. Restore the entity or remove it from Dynamic Dashboard’s options."
+    }
+  },
+  "services": {
+    "lights_off": {
+      "name": "Turn off lights",
+      "description": "Turn off configured lights that are on."
+    },
+    "good_night": {
+      "name": "Good night",
+      "description": "Turn off configured lights and media that are on, and lock the car if unlocked."
+    },
+    "snooze": {
+      "name": "Snooze bedtime",
+      "description": "Temporarily snooze the bedtime prompt.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes",
+          "description": "Snooze duration. Leave blank to use the configured duration."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "People and presence",
+        "description": "Choose at least one person and one downstairs presence sensor.",
+        "data": {
+          "persons": "People",
+          "presence_sensors": "Downstairs presence sensors",
+          "entry_door": "Entry door sensor"
+        }
+      },
+      "car": {
+        "title": "Car",
+        "description": "To disable car features, clear every car field. Otherwise, a location tracker is required.",
+        "data": {
+          "car_charging": "Charging state sensor",
+          "car_tracker": "Location tracker",
+          "car_speed": "Speed sensor",
+          "car_online": "Online status sensor",
+          "car_battery": "Battery level sensor",
+          "car_range": "Remaining range sensor",
+          "car_cable": "Charge cable sensor",
+          "car_lock": "Car lock",
+          "car_covers": "Window, trunk and frunk covers",
+          "car_nav_eta": "Navigation arrival time sensor",
+          "car_nav_distance": "Navigation distance sensor",
+          "car_traffic_delay": "Traffic delay sensor",
+          "car_route": "Route destination tracker"
+        }
+      },
+      "checks": {
+        "title": "Bedtime checks",
+        "description": "Choose the lights, doors and media players to check at bedtime.",
+        "data": {
+          "lights": "Lights",
+          "doors": "Door sensors",
+          "media": "Media players"
+        }
+      },
+      "content": {
+        "title": "Dashboard content",
+        "description": "Choose any additional entities to show on the dashboard.",
+        "data": {
+          "weather": "Weather",
+          "calendar": "Calendar",
+          "pv_sensors": "Solar power sensors",
+          "preheat": "Pre-heat status entity"
+        }
+      },
+      "behaviour": {
+        "title": "Behaviour",
+        "data": {
+          "bedtime_start": "Bedtime window start",
+          "bedtime_end": "Bedtime window end",
+          "latch_end": "Bedtime latch end",
+          "morning_start": "Morning window start",
+          "morning_end": "Morning window end",
+          "quiet_minutes": "Quiet time before bedtime (minutes)",
+          "arriving_minutes": "Arriving window (minutes)",
+          "leaving_minutes": "Leaving window (minutes)",
+          "snooze_minutes": "Bedtime snooze (minutes)",
+          "plug_threshold": "Low car battery threshold (%)",
+          "plug_reminder_delay": "Plug reminder delay (minutes)",
+          "chime_player": "Chime player",
+          "chime_fallback": "Fallback chime player",
+          "chime_volume": "Chime volume (0 to 1)",
+          "fast_polling": "Poll the car more often while driving"
+        }
+      }
+    },
+    "error": {
+      "persons_required": "Select at least one person.",
+      "presence_sensors_required": "Select at least one downstairs presence sensor.",
+      "car_tracker_required": "Select a location tracker or clear all car fields.",
+      "whole_minutes_required": "Enter a whole number of minutes."
     }
   }
 }
