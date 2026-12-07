@@ -5,32 +5,119 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_dashboard.const import DOMAIN
+from custom_components.dynamic_dashboard import const as c
+
+PEOPLE = {
+    c.CONF_PERSONS: ["person.resident"],
+    c.CONF_PRESENCE_SENSORS: ["binary_sensor.hall_motion"],
+    c.CONF_ENTRY_DOOR: "binary_sensor.front_door",
+}
+CAR = {
+    c.CONF_CAR_TRACKER: "device_tracker.car",
+    c.CONF_CAR_SPEED: "sensor.car_speed",
+    c.CONF_CAR_ONLINE: "binary_sensor.car_online",
+    c.CONF_CAR_BATTERY: "sensor.car_battery",
+    c.CONF_CAR_RANGE: "sensor.car_range",
+    c.CONF_CAR_CABLE: "binary_sensor.charge_cable",
+    c.CONF_CAR_LOCK: "lock.car",
+    c.CONF_CAR_COVERS: ["cover.trunk", "cover.windows"],
+    c.CONF_CAR_NAV_ETA: "sensor.car_eta",
+    c.CONF_CAR_NAV_DISTANCE: "sensor.car_distance",
+    c.CONF_CAR_TRAFFIC_DELAY: "sensor.car_traffic_delay",
+    c.CONF_CAR_ROUTE: "device_tracker.route",
+}
+CHECKS = {
+    c.CONF_LIGHTS: ["light.hall"],
+    c.CONF_DOORS: ["binary_sensor.front_door"],
+    c.CONF_MEDIA: ["media_player.tv"],
+}
+CONTENT = {
+    c.CONF_WEATHER: "weather.home",
+    c.CONF_CALENDAR: "calendar.family",
+    c.CONF_PV_SENSORS: ["sensor.solar_power"],
+    c.CONF_PREHEAT: "switch.car_preheat",
+}
+CHIME = {
+    c.CONF_CHIME_PLAYER: "media_player.hall",
+    c.CONF_CHIME_FALLBACK: "media_player.kitchen",
+}
 
 
-async def test_user_flow_creates_entry(hass: HomeAssistant) -> None:
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+async def test_user_flow_saves_options_with_car_and_behaviour_defaults(hass: HomeAssistant) -> None:
+    flow = hass.config_entries.flow
+    result = await flow.async_init(c.DOMAIN, context={"source": config_entries.SOURCE_USER})
+    for step, values in (
+        ("user", PEOPLE),
+        ("car", CAR),
+        ("checks", CHECKS),
+        ("content", CONTENT),
+        ("behaviour", CHIME),
+    ):
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == step
+        result = await flow.async_configure(result["flow_id"], values)
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"name": "Hallway"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Hallway"
+    entry = result["result"]
+    assert entry.title == "Dynamic Dashboard"
+    assert entry.data == {}
+    assert entry.options == PEOPLE | CAR | CHECKS | CONTENT | c.DEFAULTS | CHIME
+
+
+async def test_user_flow_skips_car_when_no_entities_are_selected(hass: HomeAssistant) -> None:
+    flow = hass.config_entries.flow
+    result = await flow.async_init(c.DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow_id = result["flow_id"]
+    for values in (PEOPLE, {c.CONF_CAR_COVERS: []}, {}, {}, {}):
+        result = await flow.async_configure(flow_id, values)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].options == PEOPLE | c.DEFAULTS
+
+
+async def test_user_flow_requires_a_person_and_presence_sensor(hass: HomeAssistant) -> None:
+    flow = hass.config_entries.flow
+    result = await flow.async_init(c.DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow_id = result["flow_id"]
+
+    result = await flow.async_configure(flow_id, {c.CONF_PERSONS: []})
+    assert result["step_id"] == "user"
+    assert result["errors"] == {
+        c.CONF_PERSONS: "persons_required",
+        c.CONF_PRESENCE_SENSORS: "presence_sensors_required",
+    }
+
+    result = await flow.async_configure(flow_id, PEOPLE)
+    assert result["step_id"] == "car"
+
+
+async def test_user_flow_requires_a_tracker_when_car_entities_are_selected(
+    hass: HomeAssistant,
+) -> None:
+    flow = hass.config_entries.flow
+    result = await flow.async_init(c.DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow_id = result["flow_id"]
+    await flow.async_configure(flow_id, PEOPLE)
+
+    result = await flow.async_configure(flow_id, {c.CONF_CAR_SPEED: "sensor.car_speed"})
+    assert result["step_id"] == "car"
+    assert result["errors"] == {c.CONF_CAR_TRACKER: "car_tracker_required"}
+
+    result = await flow.async_configure(flow_id, CAR)
+    assert result["step_id"] == "checks"
 
 
 async def test_single_instance(hass: HomeAssistant) -> None:
-    MockConfigEntry(domain=DOMAIN, data={}).add_to_hass(hass)
+    MockConfigEntry(domain=c.DOMAIN, data={}).add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
+        c.DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "single_instance_allowed"
 
 
 async def test_setup_and_unload(hass: HomeAssistant) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, data={}, title="Hallway")
+    entry = MockConfigEntry(domain=c.DOMAIN, data={}, title="Hallway")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
