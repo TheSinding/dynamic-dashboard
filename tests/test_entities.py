@@ -30,6 +30,7 @@ async def test_dashboard_entities_follow_sources_and_bedtime_deadline(hass, free
         "presence_sensors": ["binary_sensor.room", "binary_sensor.missing"],
         "lights": ["light.room"],
         "doors": ["binary_sensor.door"],
+        "entry_door": "binary_sensor.door",
         "media": ["media_player.room"],
     }
     for entity_id, state in {
@@ -75,6 +76,13 @@ async def test_dashboard_entities_follow_sources_and_bedtime_deadline(hass, free
     assert hass.states.get(presence).state == "off"
     assert hass.states.get(house).state == "evening"
     assert hass.states.get(all_clear).state == "on"
+
+    hass.states.async_set("binary_sensor.door", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get(house).state == "leaving"
+    hass.states.async_set("binary_sensor.door", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get(house).state == "leaving"
 
     freezer.tick(timedelta(minutes=10))
     async_fire_time_changed(hass, dt_util.utcnow(), fire_all=True)

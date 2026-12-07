@@ -34,6 +34,15 @@ _SOURCE_KEYS = (
 )
 
 
+def _snapshot_state(state: State) -> engine.EntitySnapshot:
+    return engine.EntitySnapshot(
+        state=state.state,
+        last_changed=state.last_changed,
+        attributes=state.attributes,
+        last_updated=state.last_updated,
+    )
+
+
 @dataclass(frozen=True)
 class DashboardOutput:
     """The latest dashboard state, shared by every read-only entity."""
@@ -55,6 +64,8 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         super().__init__(hass, _LOGGER, config_entry=entry, name=const.DOMAIN, always_update=False)
         self._control_entity_ids: dict[str, str] = {}
         self._options = entry.options
+        self._entry_door_id: str | None = self._options.get(const.CONF_ENTRY_DOOR) or None
+        self._entry_door_opened: engine.EntitySnapshot | None = None
         self._car_tracker_id: str | None = self._options.get(const.CONF_CAR_TRACKER) or None
         self._car_arrived_at: datetime | None = None
         self._reminder_dismissed_at: datetime | None = None
@@ -78,6 +89,8 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
     @callback
     def async_start(self, entry: DashboardEntry) -> None:
         """Seed the output and bind subscriptions to the entry lifetime."""
+        if self._entry_door_id is not None:
+            self._track_door_opening(self.hass.states.get(self._entry_door_id))
         if self._car_tracker_id is not None:
             self._track_arrival(self.hass.states.get(self._car_tracker_id))
         self.async_recompute()
@@ -99,9 +112,16 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
 
     @callback
     def _async_source_changed(self, event: Event[EventStateChangedData]) -> None:
-        if event.data["entity_id"] == self._car_tracker_id:
-            self._track_arrival(event.data["new_state"])
+        entity_id, state = event.data["entity_id"], event.data["new_state"]
+        if entity_id == self._entry_door_id:
+            self._track_door_opening(state)
+        if entity_id == self._car_tracker_id:
+            self._track_arrival(state)
         self.async_recompute()
+
+    def _track_door_opening(self, door: State | None) -> None:
+        if door is not None and door.state == STATE_ON:
+            self._entry_door_opened = _snapshot_state(door)
 
     def _track_arrival(self, tracker: State | None) -> None:
         # A tracker outage doesn't end a home visit or re-arm a dismissed reminder.
@@ -180,12 +200,7 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
             return None
         if (state := self.hass.states.get(entity_id)) is None:
             return _MISSING
-        return engine.EntitySnapshot(
-            state=state.state,
-            last_changed=state.last_changed,
-            attributes=state.attributes,
-            last_updated=state.last_updated,
-        )
+        return _snapshot_state(state)
 
     def _sources(self, key: str) -> Mapping[str, engine.EntitySnapshot]:
         return {
@@ -207,14 +222,13 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
         now = dt_util.now()
         presence = self._sources(const.CONF_PRESENCE_SENSORS)
         tracker = self._snapshot(self._car_tracker_id)
-        door = self._snapshot(self._options.get(const.CONF_ENTRY_DOOR))
         override = self._control_state(const.KEY_HOUSE_CONTEXT_OVERRIDE)
         house = engine.evaluate_house(
             engine.HouseInput(
                 now=now,
                 persons=self._sources(const.CONF_PERSONS),
                 presence=presence,
-                entry_door=door if door and door.state == STATE_ON else None,
+                entry_door=self._entry_door_opened,
                 car_tracker=tracker,
                 sun=self._snapshot(const.SUN_ENTITY_ID),
                 snoozed=self.snoozed,
