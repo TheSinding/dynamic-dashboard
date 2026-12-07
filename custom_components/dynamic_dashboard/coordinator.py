@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
@@ -14,6 +14,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import const, engine
+
+if TYPE_CHECKING:
+    from .switch import BedtimeSnoozeSwitch
 
 _LOGGER = logging.getLogger(__name__)
 _MISSING = engine.EntitySnapshot(STATE_UNAVAILABLE, datetime.fromtimestamp(0, UTC))
@@ -63,6 +66,7 @@ class DashboardCoordinator(DataUpdateCoordinator[DashboardOutput]):
     def __init__(self, hass: HomeAssistant, entry: DashboardEntry) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=const.DOMAIN, always_update=False)
         self._control_entity_ids: dict[str, str] = {}
+        self.snooze_switch: BedtimeSnoozeSwitch | None = None
         self._options = entry.options
         self._entry_door_id: str | None = self._options.get(const.CONF_ENTRY_DOOR) or None
         self._entry_door_opened: engine.EntitySnapshot | None = None

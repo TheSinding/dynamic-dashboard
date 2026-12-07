@@ -135,6 +135,26 @@
       "single_instance_allowed": "Dynamic Dashboard is already configured."
     }
   },
+  "services": {
+    "lights_off": {
+      "name": "Turn off lights",
+      "description": "Turn off configured lights that are on."
+    },
+    "good_night": {
+      "name": "Good night",
+      "description": "Turn off configured lights and media that are on, and lock the car if unlocked."
+    },
+    "snooze": {
+      "name": "Snooze bedtime",
+      "description": "Temporarily snooze the bedtime prompt.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes",
+          "description": "Snooze duration. Leave blank to use the configured duration."
+        }
+      }
+    }
+  },
   "options": {
     "step": {
       "init": {

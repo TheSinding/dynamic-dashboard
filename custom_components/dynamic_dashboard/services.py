@@ -1,9 +1,10 @@
 """Dashboard actions registered independently of the config entry lifecycle."""
 
 import probatio as p
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
 from . import const
 from .coordinator import DashboardEntry
@@ -60,10 +61,27 @@ def async_register_services(hass: HomeAssistant) -> None:
         ):
             await call_targets(call, "lock", "lock", [lock])
 
+    async def snooze(call: ServiceCall) -> None:
+        switch = loaded_entry().runtime_data.snooze_switch
+        if switch is None:
+            raise HomeAssistantError("The bedtime snooze switch is not available")
+        if call.context.user_id is not None:
+            user = await hass.auth.async_get_user(call.context.user_id)
+            if user is None or not user.permissions.check_entity(switch.entity_id, POLICY_CONTROL):
+                raise Unauthorized(context=call.context, entity_id=switch.entity_id)
+        switch.async_set_context(call.context)
+        await switch.async_turn_on(minutes=call.data.get(const.ATTR_MINUTES))
+
     empty_schema = p.Schema({})
     hass.services.async_register(
         const.DOMAIN, const.SERVICE_LIGHTS_OFF, lights_off, schema=empty_schema
     )
     hass.services.async_register(
         const.DOMAIN, const.SERVICE_GOOD_NIGHT, good_night, schema=empty_schema
+    )
+    hass.services.async_register(
+        const.DOMAIN,
+        const.SERVICE_SNOOZE,
+        snooze,
+        schema=p.Schema({p.Optional(const.ATTR_MINUTES): p.All(int, p.Range(min=1, max=180))}),
     )
