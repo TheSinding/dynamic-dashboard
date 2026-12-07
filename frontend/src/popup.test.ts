@@ -9,6 +9,7 @@ const entities = {
   doors_open: 'sensor.doors', media_on: 'sensor.media', all_clear: 'binary_sensor.clear',
   car_needs_plug: 'binary_sensor.needs_plug', car_unsecured: 'binary_sensor.unsecured',
   car_plug_reminder: 'binary_sensor.reminder', dismiss_car_plug_reminder: 'button.dismiss',
+  bedtime_snooze: 'switch.snooze',
 };
 type States = Record<string, { state: string; attributes: Record<string, unknown> }>;
 const state = (state: string, attributes = {}) => ({ state, attributes });
@@ -89,16 +90,14 @@ test('Good night calls the composite service', async () => {
   expect(popup.callService).toHaveBeenCalledExactlyOnceWith('dynamic_dashboard', 'good_night', {});
 });
 
-test('Not yet snoozes and closes until the next bedtime, even with the override held', async () => {
+test('Not yet closes during snooze and reopens at expiry with the bedtime override held', async () => {
   const popup = mountPopup();
   await popup.update(bedtime);
   await popup.click('Not yet');
   expect(popup.callService).toHaveBeenCalledExactlyOnceWith('dynamic_dashboard', 'snooze', {});
+  await popup.update({ ...bedtime, [entities.bedtime_snooze]: state('on'), [entities.car_plug_reminder]: state('on') });
   expect(popup.dialog()?.open).toBe(false);
-  await popup.update({ ...bedtime, [entities.car_plug_reminder]: state('on') });
-  expect(popup.dialog()?.open).toBe(false);
-  await popup.update({ [entities.house_context]: state('evening') });
-  await popup.update(bedtime);
+  await popup.update({ ...bedtime, [entities.bedtime_snooze]: state('off') });
   expect(popup.dialog()?.open).toBe(true);
 });
 
@@ -108,6 +107,7 @@ test.each(['close button', 'Escape'])('manual close via %s snoozes bedtime', asy
   if (method === 'Escape') await popup.cancel();
   else await popup.click('Close');
   expect(popup.callService).toHaveBeenCalledExactlyOnceWith('dynamic_dashboard', 'snooze', {});
+  await popup.update({ ...bedtime, [entities.bedtime_snooze]: state('on') });
   expect(popup.dialog()?.open).toBe(false);
 });
 

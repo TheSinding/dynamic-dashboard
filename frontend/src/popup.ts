@@ -15,7 +15,6 @@ class DynamicDashboardPopup extends LitElement {
   @state() private config?: PopupConfig;
   @state() private pending = false;
   @state() private failed = false;
-  @state() private bedtimeDismissed = false;
   @query('dialog') private dialog?: HTMLDialogElement;
 
   static styles = css`
@@ -86,8 +85,8 @@ class DynamicDashboardPopup extends LitElement {
   protected updated() {
     if (!this.dialog) return;
     const mode = this.mode;
-    if (mode !== 'bedtime') this.bedtimeDismissed = false;
-    if (this.isConnected && mode && !this.bedtimeDismissed) {
+    const snoozed = mode === 'bedtime' && this.entityState('bedtime_snooze')?.state === 'on';
+    if (this.isConnected && mode && !snoozed) {
       if (!this.dialog.open) this.dialog.showModal();
     } else if (this.dialog.open) {
       this.dialog.close();
@@ -110,10 +109,7 @@ class DynamicDashboardPopup extends LitElement {
   }
 
   private async snooze() {
-    if (this.mode === 'bedtime' && await this.call('dynamic_dashboard', 'snooze')) {
-      // A forced bedtime override can keep the context unchanged after snoozing.
-      this.bedtimeDismissed = this.mode === 'bedtime';
-    }
+    if (this.mode === 'bedtime') await this.call('dynamic_dashboard', 'snooze');
   }
 
   private count(key: string) { return Number(this.entityState(key)?.state) || 0; }

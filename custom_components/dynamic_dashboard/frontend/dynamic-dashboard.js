@@ -709,7 +709,7 @@ var Oe = "dynamic-dashboard-popup", ke = new Intl.DateTimeFormat("en-GB", {
 	hourCycle: "h23"
 }), Y = class extends H {
 	constructor(...e) {
-		super(...e), this.pending = !1, this.failed = !1, this.bedtimeDismissed = !1;
+		super(...e), this.pending = !1, this.failed = !1;
 	}
 	static {
 		this.styles = o`
@@ -777,8 +777,8 @@ var Oe = "dynamic-dashboard-popup", ke = new Intl.DateTimeFormat("en-GB", {
 	}
 	updated() {
 		if (!this.dialog) return;
-		let e = this.mode;
-		e !== "bedtime" && (this.bedtimeDismissed = !1), this.isConnected && e && !this.bedtimeDismissed ? this.dialog.open || this.dialog.showModal() : this.dialog.open && this.dialog.close();
+		let e = this.mode, t = e === "bedtime" && this.entityState("bedtime_snooze")?.state === "on";
+		this.isConnected && e && !t ? this.dialog.open || this.dialog.showModal() : this.dialog.open && this.dialog.close();
 	}
 	async call(e, t, n = {}) {
 		if (!this.hass || this.pending) return !1;
@@ -792,7 +792,7 @@ var Oe = "dynamic-dashboard-popup", ke = new Intl.DateTimeFormat("en-GB", {
 		}
 	}
 	async snooze() {
-		this.mode === "bedtime" && await this.call("dynamic_dashboard", "snooze") && (this.bedtimeDismissed = this.mode === "bedtime");
+		this.mode === "bedtime" && await this.call("dynamic_dashboard", "snooze");
 	}
 	count(e) {
 		return Number(this.entityState(e)?.state) || 0;
@@ -854,7 +854,7 @@ var Oe = "dynamic-dashboard-popup", ke = new Intl.DateTimeFormat("en-GB", {
     </dialog>`;
 	}
 };
-G([U({ attribute: !1 })], Y.prototype, "hass", void 0), G([W()], Y.prototype, "config", void 0), G([W()], Y.prototype, "pending", void 0), G([W()], Y.prototype, "failed", void 0), G([W()], Y.prototype, "bedtimeDismissed", void 0), G([we("dialog")], Y.prototype, "dialog", void 0), customElements.get(Oe) || customElements.define(Oe, Y);
+G([U({ attribute: !1 })], Y.prototype, "hass", void 0), G([W()], Y.prototype, "config", void 0), G([W()], Y.prototype, "pending", void 0), G([W()], Y.prototype, "failed", void 0), G([we("dialog")], Y.prototype, "dialog", void 0), customElements.get(Oe) || customElements.define(Oe, Y);
 // src/dashboard.ts
 var Ae = "house_context", je = "dynamic_dashboard.lights_off", Me = {
 	morning: "Morning",
