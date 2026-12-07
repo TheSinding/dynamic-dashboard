@@ -1,9 +1,0 @@
-# Add ONCE to /config/configuration.yaml (top level), then restart.
-lovelace:
-  dashboards:
-    dashboard-hallway:
-      mode: yaml
-      title: Hallway
-      icon: mdi:tablet-dashboard
-      show_in_sidebar: true
-      filename: dynamic-dashboard/dashboards/hallway.yaml

@@ -1,206 +1,204 @@
-# Dynamic Hallway Dashboard — Design
+# Dynamic Dashboard — Design
 
 Date: 2026-12-06
-Status: Draft, awaiting user review
+Status: Approved design, v2 (HACS custom integration)
 
 ## Goal
 
-A single Home Assistant dashboard for the hallway wall tablet (Samsung SM-T510, portrait, running View Assist Companion App / VACA) that adapts to what is happening in the house: time of day, who is home, whether the car is home or on its way, which lights are on, and — most importantly — infers bedtime from presence sensors and prompts with a checklist pop-up.
+A HACS-installable Home Assistant custom integration (`dynamic_dashboard`) plus a bundled dashboard strategy for the hallway wall tablet (Samsung SM-T510, portrait, View Assist Companion App / VACA). The dashboard adapts to what is happening: time of day, who is home, whether the car is home or on its way, which lights are on, and — most importantly — infers bedtime from presence sensors and prompts with a checklist pop-up.
+
+Everything is configured in the HA UI. No YAML.
 
 ## Non-goals
 
-- Phone layouts (tablet only).
-- Car pre-heating (separate automation, out of scope; the dashboard only *displays* pre-heat status if such an entity exists).
-- Changing the Tesla integration. Self-hosted Fleet Telemetry streaming is a possible later sub-project; this design must not depend on it.
+- Phone layouts (tablet first; strategy may render acceptably elsewhere but is not designed for it).
+- Car pre-heating (separate automation; the dashboard only *displays* pre-heat status if an entity is configured).
+- Changing the Tesla integration or self-hosted Fleet Telemetry (possible later sub-project; nothing here depends on it).
 - Laundry and "tomorrow" items in the bedtime checklist.
+- A Supervisor add-on.
 
 ## Architecture
 
-Logic lives in Home Assistant (template sensors, helpers, scripts, automations) in one package. The dashboard is a thin view that shows/hides cards based on those entities. This keeps logic testable, reusable by automations, and light on the old tablet. A future custom frontend can reuse the same entities unchanged.
-
 ```
-ha/
-  input_boolean/ input_number/ input_select/   helpers
-  template/presence.yaml       binary_sensor.downstairs_presence
-  template/house_context.yaml  sensor.house_context
-  template/car_context.yaml    sensor.car_context (+ car mapping block)
-  template/checks.yaml         bedtime checklist sensors
-  script/*.yaml                good_night, downstairs_lights_off, bedtime_snooze, dashboard_chime
-  automation/*.yaml            fast car polling, snooze reset, chime, car-plug reminder
-dashboards/
-  hallway.yaml                 YAML-mode Lovelace dashboard (sections view, portrait)
-install/
-  dynamic_dashboard.yaml       stub package, copied once to /config/packages/
-  configuration_snippet.yaml   lovelace dashboard registration, added once
+custom_components/dynamic_dashboard/
+  manifest.json
+  __init__.py          setup/unload, services, serves frontend bundle + chime
+  const.py             keys, defaults
+  config_flow.py       config flow + options flow
+  engine.py            PURE logic (no homeassistant imports)
+  coordinator.py       subscribes to configured entities + 1-min tick; builds engine input; runs side effects
+  entity.py            base entity
+  sensor.py            house_context, car_context, lights_on, doors_open, media_on
+  binary_sensor.py     downstairs_presence, car_needs_plug, car_unsecured, all_clear, car_plug_reminder
+  switch.py            bedtime_snooze, dashboard_chime
+  select.py            house_context_override
+  button.py            dismiss_car_plug_reminder
+  services.yaml, strings.json, translations/en.json
+  frontend/dynamic-dashboard.js   built bundle (release artifact)
+  sounds/chime.mp3
+frontend/              TypeScript + Lit source, build → custom_components/.../frontend/
+tests/                 pytest: engine unit tests + HA integration tests
+hacs.json
+.github/workflows/     hassfest, HACS validation, tests, release (build frontend, zip)
 ```
 
-The repo is the source of truth. It is cloned to `/config/dynamic-dashboard`; a one-time stub package in `/config/packages/` includes `ha/<domain>/` folders (the existing `!include_dir_named packages/` does not follow symlinks and would treat the dashboard file as a package). The dashboard is YAML mode, read directly from the clone, so `git pull` updates everything.
+### Data flow
 
-## Unit 1 — Downstairs presence
+1. `coordinator` listens (`async_track_state_change_event`) to every configured entity and to its own switches/select, plus a 1-minute timer.
+2. On any trigger it builds an immutable `EngineInput` snapshot (states, `last_changed`, attributes, `now`, options, previous outputs).
+3. `engine.evaluate(EngineInput) -> EngineOutput` returns house context, car context, checks, reasons. Pure and deterministic.
+4. Entities read from the coordinator's latest `EngineOutput`.
+5. Side effects (chime, snooze expiry, fast polling, reminder timers) are performed by the coordinator based on output transitions, never by the engine.
 
-`binary_sensor.downstairs_presence` (template, on if any member is on):
+Single config entry (one house). Multiple entries are not supported in v1.
 
-| Floor | Entity | Area |
+## Unit 1 — Configuration (config flow + options)
+
+All steps are editable later through **Options**. Entity selectors filter by domain/device_class.
+
+| Step | Fields | This house (example) |
 |---|---|---|
-| Ground | `binary_sensor.living_room_presense_presence` | Living Room |
-| Ground | `binary_sensor.dinner_table_presense_presence` | Dining room |
-| Ground | `binary_sensor.kitchen_coffee_pir_occupancy` | Kitchen |
-| Basement | `binary_sensor.0xa4c13870481cca11_presence` | Simons Office |
+| 1. People & presence | persons (multi) | `person.bigdaddy`, `person.louise` |
+| | downstairs presence sensors (multi, binary_sensor occupancy/motion/presence) | living room, dining table, kitchen PIR, office |
+| | entry door (binary_sensor door) | `binary_sensor.front_door_contact_contact` |
+| 2. Car (optional, skippable) | location tracker | `device_tracker.fabia_location` |
+| | speed, online, battery, range, charge cable | `sensor.fabia_speed`, `binary_sensor.fabia_status`, `sensor.fabia_battery_level`, `sensor.fabia_battery_range`, `binary_sensor.fabia_charge_cable` |
+| | lock; windows/trunk/frunk covers (multi) | `lock.fabia_lock`; `cover.fabia_windows`, `cover.fabia_trunk`, `cover.fabia_frunk` |
+| | nav ETA, nav distance, traffic delay, route tracker | `sensor.fabia_time_to_arrival`, `sensor.fabia_distance_to_arrival`, `sensor.fabia_traffic_delay`, `device_tracker.fabia_route` |
+| 3. Bedtime checks | lights (multi) | user picks downstairs lights, incl. area-less bulbs |
+| | doors (multi) | front, basement, conservatory, garage contacts |
+| | media players (multi) | living room TV(s), hallway speaker, kitchen |
+| 4. Dashboard content (optional) | weather, calendar, PV sensors (multi), pre-heat status entity | chosen at setup |
+| 5. Behaviour | bedtime window start/end (21:00/02:00), bedtime latch end (05:30), morning window (05:30–09:00), quiet minutes (10), arriving minutes (10), leaving minutes (2), snooze minutes (30), plug threshold % (50), plug reminder delay min (10), chime player + fallback player, chime volume (0.3), fast car polling (on) | defaults shown |
 
-Excluded: hallway `binary_sensor.0xa4c138ac8d02eb6b_presence`.
-Unassigned PIR `binary_sensor.0x000d6f0014bbef68_occupancy` is excluded until the user confirms its location.
+Validation: at least one person and one presence sensor; car step either skipped entirely or location tracker given.
 
-Members in `unavailable`/`unknown` count as "no presence". Attribute `unavailable_sensors` lists them.
+## Unit 2 — Downstairs presence
 
-## Unit 2 — `sensor.house_context`
+`binary_sensor.<entry>_downstairs_presence`: on if any configured presence sensor is `on`. Sensors in `unavailable`/`unknown` count as off; attribute `unavailable_sensors` lists them. The hallway sensor is simply not configured.
 
-Trigger-based template sensor. Re-evaluates on any input change and every minute. Exactly one state, first match wins:
+## Unit 3 — House context
+
+`sensor.<entry>_house_context` (enum). Exactly one state, first match wins:
 
 | # | State | Condition |
 |---|---|---|
-| 0 | *(override)* | `input_select.house_context_override` ≠ `auto` → use that value |
-| 1 | `away` | `person.bigdaddy` and `person.louise` both `not_home` |
-| 2 | `arriving` | a person or `device_tracker.fabia_location` changed to `home` within the last 10 min |
-| 3 | `leaving` | `binary_sensor.front_door_contact_contact` opened within the last 2 min and `downstairs_presence` is off |
+| 0 | *(override)* | `select.house_context_override` ≠ `auto` → that value |
+| 1 | `away` | all configured persons `not_home` (any non-`home` state) |
+| 2 | `arriving` | a person or the car tracker changed to `home` within *arriving minutes* |
+| 3 | `leaving` | entry door opened within *leaving minutes* and downstairs presence is off |
 | 4 | `bedtime` | see below |
-| 5 | `morning` | 05:30–09:00 and `downstairs_presence` on |
+| 5 | `morning` | in morning window and downstairs presence on |
 | 6 | `evening` | `sun.sun` is `below_horizon` |
 | 7 | `daytime` | fallback |
 
 Bedtime:
-- **Enter** when someone is home, time is 21:00–02:00, `downstairs_presence` has been off for 10 min (`input_number.bedtime_quiet_minutes`, default 10), and `input_boolean.bedtime_snoozed` is off.
-- **Stay** (latched) until `downstairs_presence` turns on or 05:30, whichever first. Leaving the 21:00–02:00 window does not exit bedtime.
+- **Enter**: someone home, now in bedtime window (window may cross midnight), downstairs presence off for ≥ *quiet minutes*, `switch.bedtime_snooze` off.
+- **Latch**: once in bedtime, stay until downstairs presence turns on or *latch end* time is reached. Leaving the window does not exit.
+- Higher-priority states (away, arriving, leaving) still win while latched; the latch persists underneath.
 
-Attributes: `since` (timestamp mode started), `reason` (human-readable, includes unavailable sensors).
+Attributes: `since`, `reason` (human-readable, mentions unavailable sensors), `latched`.
 
-## Unit 3 — `sensor.car_context`
+## Unit 4 — Car context
 
-All car entities are referenced through one mapping block (YAML anchors / variables at the top of `car_context.yaml`) so changing integration later only edits that block:
-
-| Role | Entity (Tesla Fleet today) |
-|---|---|
-| location | `device_tracker.fabia_location` |
-| speed | `sensor.fabia_speed` |
-| online | `binary_sensor.fabia_status` |
-| battery | `sensor.fabia_battery_level` |
-| range | `sensor.fabia_battery_range` |
-| cable | `binary_sensor.fabia_charge_cable` |
-| lock | `lock.fabia_lock` |
-| windows | `cover.fabia_windows` |
-| trunk / frunk | `cover.fabia_trunk`, `cover.fabia_frunk` |
-| nav ETA | `sensor.fabia_time_to_arrival` |
-| nav distance | `sensor.fabia_distance_to_arrival` |
-| traffic delay | `sensor.fabia_traffic_delay` |
-| route destination | `device_tracker.fabia_route` |
-
-States:
+`sensor.<entry>_car_context` (enum). Not created if the car step was skipped.
 
 | State | Condition |
 |---|---|
-| `home` | location is `home` |
-| `heading_home` | not home and a nav route is active with destination within 200 m of `zone.home` |
-| `away` | not home, otherwise |
-| `unavailable` | location tracker unavailable or not updated for > 30 min while not home |
+| `home` | tracker `home` |
+| `heading_home` | not home, nav route active, route tracker coordinates within 200 m of `zone.home` |
+| `away` | not home otherwise |
+| `unavailable` | tracker unavailable, or not updated for > 30 min while not home |
 
-ETA is taken only from the Tesla integration (nav ETA, distance, traffic delay). Without an active route home there is no ETA and the car is `away`.
+ETA comes only from the configured nav entities. No route home → no ETA → `away`.
 
-Attributes: `eta`, `minutes_left`, `distance_km`, `traffic_delay_min`, `battery`, `range_km`, `plugged`, `secured` (locked and windows/trunk/frunk closed), `last_seen`.
+Attributes: `eta`, `minutes_left`, `distance_km`, `traffic_delay_min`, `battery`, `range_km`, `plugged`, `secured` (locked and all covers closed), `last_seen`.
 
 ### Fast polling while driving
 
-Automation: while location ≠ `home` and (`online` on or speed > 0), call `homeassistant.update_entity` on the location, speed and nav entities every 60 s. Stops when parked or home, so the car can sleep. Implementation must first verify that `update_entity` triggers a fresh Fleet API call; if it does not, drop this automation and document the limitation.
+When enabled: while car not `home` and (online on or speed > 0), coordinator calls `homeassistant.update_entity` on tracker, speed and nav entities every 60 s. Stops when parked/home so the car can sleep. Must be verified during implementation that this triggers a fresh Tesla Fleet fetch; if not, the option is removed and documented.
 
-## Unit 4 — Bedtime checks
-
-Template sensors used by the pop-up. Each is "on"/non-zero only when action is needed:
+## Unit 5 — Checks
 
 | Entity | Meaning |
 |---|---|
-| `sensor.bedtime_lights_on` | count of on lights labelled `bedtime_lights`; attribute `entities` |
-| `binary_sensor.bedtime_car_needs_plug` | car `home`, not plugged, battery < `input_number.car_plug_threshold` (default 50) |
-| `binary_sensor.bedtime_car_unsecured` | car `home` and not `secured` |
-| `sensor.bedtime_doors_open` | count of open: front, basement, conservatory, garage door contacts; attribute `entities` |
-| `sensor.bedtime_media_on` | count of downstairs TVs/speakers not `off`/`idle`/`standby`/`unavailable`; attribute `entities` |
-| `binary_sensor.bedtime_all_clear` | all of the above are zero/off |
+| `sensor.<entry>_lights_on` | count of configured lights `on`; attribute `entities` |
+| `binary_sensor.<entry>_car_needs_plug` | car home, not plugged, battery < threshold |
+| `binary_sensor.<entry>_car_unsecured` | car home and not secured; attribute `problems` (unlocked/windows/trunk/frunk) |
+| `sensor.<entry>_doors_open` | count of configured doors open; attribute `entities` |
+| `sensor.<entry>_media_on` | count of configured media players not in `off`/`idle`/`standby`/`unavailable`/`unknown`; attribute `entities` |
+| `binary_sensor.<entry>_all_clear` | all of the above zero/off |
+| `binary_sensor.<entry>_car_plug_reminder` | car home ≥ reminder delay, not plugged, battery < threshold, not dismissed since arrival |
 
-### Choosing the lights
+## Unit 6 — Controls & actions
 
-The lights covered by the checklist and scripts are chosen by the user in the HA UI with the label **`Bedtime lights`** (`label_id: bedtime_lights`, created during implementation). Template: `label_entities('bedtime_lights') | select('match', 'light\.')`. Adding/removing the label takes effect immediately; no YAML change. The existing `lights` label is not reused.
+Entities:
+- `switch.<entry>_bedtime_snooze` — on = snoozed; coordinator turns it off after *snooze minutes*.
+- `switch.<entry>_dashboard_chime` — default on.
+- `select.<entry>_house_context_override` — `auto`, `morning`, `daytime`, `evening`, `leaving`, `arriving`, `away`, `bedtime`.
+- `button.<entry>_dismiss_car_plug_reminder` — clears reminder until the car next arrives.
 
-## Unit 5 — Scripts
+Services:
+- `dynamic_dashboard.lights_off` — turn off configured lights that are on.
+- `dynamic_dashboard.good_night` — `lights_off`, turn off media that is on, lock car if unlocked. Does not touch doors or charging.
+- `dynamic_dashboard.snooze` — turn on bedtime snooze (optional `minutes`).
 
-- `script.downstairs_lights_off` — turns off every entity in `sensor.bedtime_lights_on.entities`.
-- `script.good_night` — `downstairs_lights_off`, turns off media in `bedtime_media_on.entities`, locks car if unlocked. Does not touch doors or charging (reminders only).
-- `script.bedtime_snooze` — turns on `input_boolean.bedtime_snoozed`; an automation turns it off after 30 min.
-- `script.dashboard_chime` — if `input_boolean.dashboard_chime` is on, plays a short chime at 30 % volume on `media_player.vaca_samsung_smt510_b0bf_media_player`, falling back to `media_player.hallway_speaker` if the VACA player is unavailable.
+Chime: when `house_context` enters `bedtime` or `car_plug_reminder` turns on, and chime switch is on, play the bundled chime (`/dynamic_dashboard/chime.mp3`) on the chime player at chime volume, falling back to the fallback player if the first is unavailable. Once per transition.
 
-## Unit 6 — Pop-ups
+## Unit 7 — Frontend
 
-Bubble Card pop-ups with auto-open triggers. One pop-up per situation, each combining all relevant items.
+One bundle `dynamic-dashboard.js`, served by the integration and registered with `add_extra_js_url`. No dependency on Bubble Card or other HACS cards.
 
-**Bedtime pop-up** (`#bedtime`)
-- Opens when `sensor.house_context` becomes `bedtime`; closes when it leaves.
-- Rows, each shown only if relevant: lights on [Off], car needs plug (reminder), car unsecured [Lock], doors open (reminder), media on [Off].
-- Buttons: [🌙 Good night] → `script.good_night`; [Not yet] → `script.bedtime_snooze`.
-- Closing manually = snooze.
-- If `bedtime_all_clear`: "All good — sleep well".
-
-**Car plug pop-up** (`#car-plug`)
-- Driven by `input_boolean.car_plug_reminder`, set by automation when the car has been `home` for 10 min, is not plugged, and battery < threshold. Cleared when plugged, or by the pop-up's [OK] button.
-- Not shown during `bedtime` (the bedtime pop-up already covers it).
-
-The chime automation runs `script.dashboard_chime` once each time either pop-up's trigger turns on.
-
-## Unit 7 — Dashboard layout (portrait, single column)
-
-Sections view, one column. Cards: Bubble Card and button-card (already installed). Touch targets ≥ 64 px.
+**Dashboard strategy** `custom:dynamic-dashboard`: user adds a dashboard and picks "Dynamic dashboard". The strategy finds the integration's entities (via entity registry, platform `dynamic_dashboard`) and generates one sections view, `max_columns: 1`:
 
 ```
-Header (always): clock, date, weather, house_context chip, Simon/Louise presence
-ETA banner (car_context == heading_home): "🚗 Home in 12 min · 8.4 km · 74%"
-Context area (one block visible, by house_context)
-Action buttons pinned at bottom (per context)
+dynamic-dashboard-header     clock, date, weather, context chip, people
+dynamic-dashboard-eta-banner visible when car_context == heading_home
+context sections             one per house_context state, native visibility conditions
+dynamic-dashboard-popup      bedtime + car-plug modals
 ```
 
-| Context | Content |
+| Context | Content (standard tile/entity cards where possible) |
 |---|---|
-| morning | weather today, today's calendar, car battery/range (if car home), pre-heat status (if entity exists), lights on |
-| daytime | PV: `sensor.enecsys_connect_daily_solar_produced`, `sensor.power_production_now_2`, forecast today/tomorrow; car charging (if home); quick room lights |
-| evening | lights by room (kitchen, living room, dining room); media (living room TV, hallway speaker) |
-| leaving | "Heading out?", lights on [All off], car status |
-| arriving | "Welcome home", lights [On] (if after sunset), laundry status |
-| away | lights on [All off], doors, PV, car (if home) |
-| bedtime | short summary; the bedtime pop-up holds the checklist |
+| morning | weather, calendar, car battery/range (if car home), pre-heat status, lights on |
+| daytime | PV sensors, car charging (if home), configured lights grouped by area |
+| evening | configured lights grouped by area, media players |
+| leaving | "Heading out?", lights on + [All off], car status |
+| arriving | "Welcome home", lights [On] (after sunset) |
+| away | lights on + [All off], doors open, PV, car (if home) |
+| bedtime | short summary; pop-up holds checklist |
 
-Rules: car card only when `car_context == home`; ETA banner in every context when `heading_home`.
+Rules: car card only when `car_context == home`; ETA banner shows in every context. Touch targets ≥ 64 px. Portrait layout.
 
-## Helpers (new)
-
-- Label `bedtime_lights` ("Bedtime lights")
-
-- `input_select.house_context_override`: `auto`, `morning`, `daytime`, `evening`, `leaving`, `arriving`, `away`, `bedtime`
-- `input_boolean.bedtime_snoozed`
-- `input_boolean.car_plug_reminder`
-- `input_boolean.dashboard_chime` (default on)
-- `input_number.bedtime_quiet_minutes` (default 10)
-- `input_number.car_plug_threshold` (default 50)
+**Pop-up card** `dynamic-dashboard-popup` (full-screen modal over the dashboard):
+- *Bedtime*: opens when `house_context` becomes `bedtime`, closes when it leaves. Rows only if relevant: lights on [Off], car needs plug (reminder), car unsecured [Lock], doors open (reminder), media on [Off]. Buttons [🌙 Good night] → `good_night`, [Not yet] → `snooze`. Closing manually = snooze. All clear → "All good — sleep well".
+- *Car plug*: opens when `car_plug_reminder` on and not bedtime. [OK] → dismiss button.
+- One modal at a time; bedtime wins.
 
 ## Error handling
 
-- Unavailable presence sensors count as "no presence" and are listed in `house_context.reason`.
-- Stale car data: checklist rows show "(as of HH:MM)" using `car_context.last_seen`.
-- VACA offline: the dashboard is a normal HA dashboard and works in any browser; the chime falls back to the hallway speaker.
-- Guests downstairs keep presence on, so bedtime does not trigger (intended).
+- Unavailable presence sensors count as no presence and are named in `reason`.
+- Missing/removed configured entities: entity treated as unavailable, repair issue raised (`issue_registry`) naming it.
+- Stale car data: pop-up rows show "(as of HH:MM)" from `last_seen`.
+- VACA offline: the dashboard works in any browser; chime falls back.
+- Guests downstairs keep presence on → no bedtime (intended).
+- Frontend: if integration entities are missing, the strategy renders a single card explaining setup.
 
 ## Testing
 
-- Every template is checked with `ha_eval_template` against live state before deploy.
-- `ha_check_config` before each reload.
-- `house_context_override` forces each context to verify layout and pop-ups on the tablet.
-- After deploy, review `sensor.house_context` history over several evenings and tune `bedtime_quiet_minutes`.
+- `engine.py`: table-driven pytest for every state, priority order, midnight-crossing windows, latch enter/exit, snooze, unavailable sensors, car states, checks, reminder timing. Time injected, no HA.
+- Integration tests with `pytest-homeassistant-custom-component`: config flow (happy path, skip car, validation), options update reloads, entities created, services act on correct entities, snooze auto-off, chime fallback (mocked `media_player.play_media`).
+- CI: hassfest, HACS action, pytest, frontend type-check/build.
+- Manual on tablet: walk every override value; real-evening checks; tune quiet minutes.
 
-## Open items for the user
+## Distribution
 
-- Location of the unassigned PIR `binary_sensor.0x000d6f0014bbef68_occupancy`.
-- VACA is currently `unavailable`; it must be online for the motion wake and the tablet chime.
-- Which `weather.*` and `calendar.*` entities to use in the header/morning context (to be picked from existing entities at the start of implementation and confirmed with the user).
+- Public repo `TheSinding/dynamic-dashboard`, added to HACS as a custom repository (category Integration).
+- `hacs.json` with `zip_release: true`; GitHub Action on tag builds frontend, zips `custom_components/dynamic_dashboard`, attaches to release.
+- Public repo: never commit secrets, tokens, coordinates or VINs.
+
+## Open items
+
+- Location of unassigned PIR `binary_sensor.0x000d6f0014bbef68_occupancy` (user decides whether to add it in the config flow).
+- VACA currently `unavailable`; needed for motion wake and tablet chime.
+- Verify Tesla Fleet `update_entity` fetches fresh data (fast polling).
