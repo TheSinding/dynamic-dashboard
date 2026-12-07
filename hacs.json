@@ -1,0 +1,7 @@
+{
+  "name": "Dynamic Dashboard",
+  "homeassistant": "2026.10.0",
+  "zip_release": true,
+  "filename": "dynamic_dashboard.zip",
+  "render_readme": true
+}
