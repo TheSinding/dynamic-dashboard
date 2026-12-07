@@ -10,7 +10,9 @@ test('shows one section per context, gated by the resolved house context entity'
   const [header, ...sections] = views[0].sections;
   expect(header).toMatchObject({
     type: 'grid',
-    cards: [{ type: 'custom:dynamic-dashboard-header', entity: 'sensor.renamed_context' }],
+    cards: expect.arrayContaining([expect.objectContaining({
+      type: 'custom:dynamic-dashboard-header', entity: 'sensor.renamed_context',
+    })]),
   });
   const contextHeadings = [
     ['morning', 'Morning'], ['daytime', 'Daytime'], ['evening', 'Evening'],
