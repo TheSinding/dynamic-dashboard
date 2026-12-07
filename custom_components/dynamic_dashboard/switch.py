@@ -67,7 +67,7 @@ class BedtimeSnoozeSwitch(DashboardSwitch):
     @property
     def extra_state_attributes(self) -> dict[str, str] | None:
         """Persist the absolute deadline with the restored state."""
-        return {"expires_at": self._expires_at.isoformat()} if self._expires_at else None
+        return {const.ATTR_EXPIRES_AT: self._expires_at.isoformat()} if self._expires_at else None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -78,7 +78,7 @@ class BedtimeSnoozeSwitch(DashboardSwitch):
         super()._restore_state(last)
         if self.is_on and last:
             now = dt_util.utcnow()
-            saved = last.attributes.get("expires_at")
+            saved = last.attributes.get(const.ATTR_EXPIRES_AT)
             # Older restored states have no deadline; give them one default interval.
             expires = (
                 dt_util.parse_datetime(saved) if saved else now + timedelta(minutes=self._minutes)

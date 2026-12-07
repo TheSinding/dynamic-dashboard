@@ -8,7 +8,7 @@ from homeassistant.exceptions import Unauthorized
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
-from custom_components.dynamic_dashboard.const import ATTR_MINUTES, DOMAIN, SERVICE_SNOOZE
+from custom_components.dynamic_dashboard import const as c
 
 from .helpers import setup_dashboard
 
@@ -31,17 +31,17 @@ async def test_lights_off_and_good_night_only_target_active_configured_entities(
     await setup_dashboard(
         hass,
         {
-            "lights": ["light.room", "light.hall", "light.missing"],
-            "media": ["media_player.room", "media_player.hall", "media_player.missing"],
-            "car_lock": "lock.car",
+            c.CONF_LIGHTS: ["light.room", "light.hall", "light.missing"],
+            c.CONF_MEDIA: ["media_player.room", "media_player.hall", "media_player.missing"],
+            c.CONF_CAR_LOCK: "lock.car",
         },
     )
 
-    await hass.services.async_call(DOMAIN, "lights_off", blocking=True)
+    await hass.services.async_call(c.DOMAIN, c.SERVICE_LIGHTS_OFF, blocking=True)
     assert [call.data["entity_id"] for call in lights] == [["light.room"]]
     assert not media and not locks
 
-    await hass.services.async_call(DOMAIN, "good_night", blocking=True)
+    await hass.services.async_call(c.DOMAIN, c.SERVICE_GOOD_NIGHT, blocking=True)
     assert [call.data["entity_id"] for call in lights] == [["light.room"], ["light.room"]]
     assert [call.data["entity_id"] for call in media] == [["media_player.room"]]
     assert [call.data["entity_id"] for call in locks] == [["lock.car"]]
@@ -52,22 +52,22 @@ async def test_lights_off_and_good_night_only_target_active_configured_entities(
     lights.clear()
     media.clear()
     locks.clear()
-    await hass.services.async_call(DOMAIN, "good_night", blocking=True)
+    await hass.services.async_call(c.DOMAIN, c.SERVICE_GOOD_NIGHT, blocking=True)
     assert not lights and not media and not locks
 
 
 @pytest.mark.parametrize(
     ("domain", "action", "data", "minutes"),
     [
-        (DOMAIN, SERVICE_SNOOZE, {ATTR_MINUTES: 2}, 2),
-        (DOMAIN, SERVICE_SNOOZE, {ATTR_MINUTES: 1440}, 1440),
-        (DOMAIN, "snooze", {}, 5),
+        (c.DOMAIN, c.SERVICE_SNOOZE, {c.ATTR_MINUTES: 2}, 2),
+        (c.DOMAIN, c.SERVICE_SNOOZE, {c.ATTR_MINUTES: c.MAX_SNOOZE_MINUTES}, c.MAX_SNOOZE_MINUTES),
+        (c.DOMAIN, c.SERVICE_SNOOZE, {}, 5),
         ("switch", "turn_on", {"entity_id": "switch.dynamic_dashboard_bedtime_snooze"}, 5),
     ],
 )
 async def test_snooze_expires_for_both_actions(hass, freezer, domain, action, data, minutes):
     snooze = "switch.dynamic_dashboard_bedtime_snooze"
-    entry = await setup_dashboard(hass, {"snooze_minutes": 5})
+    entry = await setup_dashboard(hass, {c.CONF_SNOOZE_MINUTES: 5})
 
     await hass.services.async_call(domain, action, data, blocking=True)
     assert hass.states.is_state(snooze, "on")
@@ -88,6 +88,9 @@ async def test_snooze_requires_control_permission(hass, hass_read_only_user):
     await setup_dashboard(hass, {})
     with pytest.raises(Unauthorized):
         await hass.services.async_call(
-            DOMAIN, SERVICE_SNOOZE, blocking=True, context=Context(user_id=hass_read_only_user.id)
+            c.DOMAIN,
+            c.SERVICE_SNOOZE,
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
         )
     assert hass.states.is_state("switch.dynamic_dashboard_bedtime_snooze", "off")

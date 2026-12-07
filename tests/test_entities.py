@@ -7,6 +7,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, mock_restore_cache
 
+from custom_components.dynamic_dashboard import const as c
+
 from .helpers import setup_dashboard
 
 
@@ -14,16 +16,16 @@ async def test_dashboard_entities_follow_sources_and_bedtime_deadline(hass, free
     await hass.config.async_set_time_zone("UTC")
     freezer.move_to("2026-01-01T22:00:00+00:00")
     options = {
-        "persons": ["person.alex"],
-        "presence_sensors": ["binary_sensor.room", "binary_sensor.missing"],
-        "lights": ["light.room"],
-        "doors": ["binary_sensor.door"],
-        "entry_door": "binary_sensor.door",
-        "media": ["media_player.room"],
+        c.CONF_PERSONS: ["person.alex"],
+        c.CONF_PRESENCE_SENSORS: ["binary_sensor.room", "binary_sensor.missing"],
+        c.CONF_LIGHTS: ["light.room"],
+        c.CONF_DOORS: ["binary_sensor.door"],
+        c.CONF_ENTRY_DOOR: "binary_sensor.door",
+        c.CONF_MEDIA: ["media_player.room"],
     }
     for entity_id, state in {
         "person.alex": "home",
-        "sun.sun": "below_horizon",
+        c.SUN_ENTITY_ID: "below_horizon",
         "binary_sensor.room": "on",
         "light.room": "on",
         "binary_sensor.door": "on",
@@ -39,21 +41,23 @@ async def test_dashboard_entities_follow_sources_and_bedtime_deadline(hass, free
     assert hass.states.get(house).state == "evening"
     assert hass.states.get(house).attributes["device_class"] == "enum"
     registry_entry = er.async_get(hass).async_get(house)
-    assert registry_entry.translation_key == "house_context"
-    assert registry_entry.unique_id == f"{entry.entry_id}_house_context"
+    assert registry_entry.translation_key == c.KEY_HOUSE_CONTEXT
+    assert registry_entry.unique_id == f"{entry.entry_id}_{c.KEY_HOUSE_CONTEXT}"
     device = dr.async_get(hass).async_get(registry_entry.device_id)
     assert device.name == "Dynamic Dashboard"
     assert device.entry_type == dr.DeviceEntryType.SERVICE
     assert hass.states.get(presence).state == "on"
-    assert hass.states.get(presence).attributes["unavailable_sensors"] == ["binary_sensor.missing"]
+    assert hass.states.get(presence).attributes[c.ATTR_UNAVAILABLE_SENSORS] == [
+        "binary_sensor.missing"
+    ]
     for key, source in {
-        "lights_on": "light.room",
-        "doors_open": "binary_sensor.door",
-        "media_on": "media_player.room",
+        c.KEY_LIGHTS_ON: "light.room",
+        c.KEY_DOORS_OPEN: "binary_sensor.door",
+        c.KEY_MEDIA_ON: "media_player.room",
     }.items():
         state = hass.states.get(f"sensor.dynamic_dashboard_{key}")
         assert state.state == "1"
-        assert state.attributes["entities"] == [source]
+        assert state.attributes[c.ATTR_ENTITIES] == [source]
     assert hass.states.get(all_clear).state == "off"
 
     hass.states.async_set("binary_sensor.room", "off")
@@ -81,14 +85,14 @@ async def test_dashboard_entities_follow_sources_and_bedtime_deadline(hass, free
     await hass.async_block_till_done()
     state = hass.states.get(house)
     assert state.state == "bedtime"
-    assert state.attributes["latched"] is True
-    assert state.attributes["since"] == "2026-01-01T22:21:00+00:00"
-    assert "binary_sensor.missing" in state.attributes["reason"]
+    assert state.attributes[c.ATTR_LATCHED] is True
+    assert state.attributes[c.ATTR_SINCE] == "2026-01-01T22:21:00+00:00"
+    assert "binary_sensor.missing" in state.attributes[c.ATTR_REASON]
 
     hass.states.async_set("binary_sensor.room", "on")
     await hass.async_block_till_done()
     assert hass.states.get(house).state == "evening"
-    assert hass.states.get(house).attributes["latched"] is False
+    assert hass.states.get(house).attributes[c.ATTR_LATCHED] is False
 
 
 async def test_controls_change_house_context_and_restore_from_saved_states(hass, freezer):
@@ -96,10 +100,10 @@ async def test_controls_change_house_context_and_restore_from_saved_states(hass,
     freezer.move_to("2026-01-01T22:00:00+00:00")
     hass.states.async_set("person.alex", "home")
     hass.states.async_set("binary_sensor.room", "off")
-    hass.states.async_set("sun.sun", "below_horizon")
+    hass.states.async_set(c.SUN_ENTITY_ID, "below_horizon")
     freezer.tick(timedelta(minutes=11))
     entry = await setup_dashboard(
-        hass, {"persons": ["person.alex"], "presence_sensors": ["binary_sensor.room"]}
+        hass, {c.CONF_PERSONS: ["person.alex"], c.CONF_PRESENCE_SENSORS: ["binary_sensor.room"]}
     )
 
     house = "sensor.dynamic_dashboard_house_context"
@@ -142,17 +146,17 @@ async def test_controls_change_house_context_and_restore_from_saved_states(hass,
 async def test_optional_car_entities_follow_sources_and_remind_once_per_arrival(hass, freezer):
     freezer.move_to("2026-01-01T20:00:00+00:00")
     options = {
-        "car_tracker": "device_tracker.car",
-        "car_battery": "sensor.battery",
-        "car_range": "sensor.range",
-        "car_cable": "binary_sensor.cable",
-        "car_lock": "lock.car",
-        "car_covers": ["cover.trunk"],
-        "car_route": "device_tracker.destination",
-        "car_nav_eta": "sensor.eta",
-        "car_nav_distance": "sensor.distance",
-        "car_traffic_delay": "sensor.traffic",
-        "plug_reminder_delay": 5,
+        c.CONF_CAR_TRACKER: "device_tracker.car",
+        c.CONF_CAR_BATTERY: "sensor.battery",
+        c.CONF_CAR_RANGE: "sensor.range",
+        c.CONF_CAR_CABLE: "binary_sensor.cable",
+        c.CONF_CAR_LOCK: "lock.car",
+        c.CONF_CAR_COVERS: ["cover.trunk"],
+        c.CONF_CAR_ROUTE: "device_tracker.destination",
+        c.CONF_CAR_NAV_ETA: "sensor.eta",
+        c.CONF_CAR_NAV_DISTANCE: "sensor.distance",
+        c.CONF_CAR_TRAFFIC_DELAY: "sensor.traffic",
+        c.CONF_PLUG_REMINDER_DELAY: 5,
     }
     tracker = "device_tracker.car"
     route = "device_tracker.destination"
@@ -183,10 +187,10 @@ async def test_optional_car_entities_follow_sources_and_remind_once_per_arrival(
     all_clear = "binary_sensor.dynamic_dashboard_all_clear"
     state = hass.states.get(car)
     assert state.state == "heading_home"
-    assert state.attributes["eta"] == eta
-    assert state.attributes["minutes_left"] == 20
-    assert state.attributes["distance_km"] == 12.5
-    assert state.attributes["traffic_delay_min"] == 2
+    assert state.attributes[c.ATTR_ETA] == eta
+    assert state.attributes[c.ATTR_MINUTES_LEFT] == 20
+    assert state.attributes[c.ATTR_DISTANCE_KM] == 12.5
+    assert state.attributes[c.ATTR_TRAFFIC_DELAY_MIN] == 2
     assert hass.states.get(all_clear).state == "on"
 
     freezer.tick(timedelta(minutes=1))
@@ -194,14 +198,14 @@ async def test_optional_car_entities_follow_sources_and_remind_once_per_arrival(
     await hass.async_block_till_done()
     state = hass.states.get(car)
     assert state.state == "home"
-    assert state.attributes["eta"] is None
-    assert state.attributes["battery"] == 38
-    assert state.attributes["range_km"] == 135
-    assert state.attributes["plugged"] is False
-    assert state.attributes["secured"] is False
-    assert state.attributes["problems"] == ["unlocked", "cover.trunk"]
+    assert state.attributes[c.ATTR_ETA] is None
+    assert state.attributes[c.ATTR_BATTERY] == 38
+    assert state.attributes[c.ATTR_RANGE_KM] == 135
+    assert state.attributes[c.ATTR_PLUGGED] is False
+    assert state.attributes[c.ATTR_SECURED] is False
+    assert state.attributes[c.ATTR_PROBLEMS] == ["unlocked", "cover.trunk"]
     assert hass.states.get(unsecured).state == "on"
-    assert hass.states.get(unsecured).attributes["problems"] == ["unlocked", "cover.trunk"]
+    assert hass.states.get(unsecured).attributes[c.ATTR_PROBLEMS] == ["unlocked", "cover.trunk"]
     assert hass.states.get(needs_plug).state == "on"
     assert hass.states.get(all_clear).state == "off"
     assert hass.states.get(reminder).state == "off"
@@ -209,7 +213,7 @@ async def test_optional_car_entities_follow_sources_and_remind_once_per_arrival(
     freezer.tick(timedelta(minutes=4))
     hass.states.async_set(tracker, "home", {"gps_accuracy": 10})
     await hass.async_block_till_done()
-    assert hass.states.get(car).attributes["last_seen"] == "2026-01-01T20:05:00+00:00"
+    assert hass.states.get(car).attributes[c.ATTR_LAST_SEEN] == "2026-01-01T20:05:00+00:00"
     assert hass.states.get(reminder).state == "off"
     freezer.tick(timedelta(minutes=1))
     async_fire_time_changed(hass, dt_util.utcnow(), fire_all=True)

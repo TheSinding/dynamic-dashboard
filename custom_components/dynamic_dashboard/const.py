@@ -118,9 +118,23 @@ CAR_ENTITY_KEYS: Final = frozenset(
     }
 )
 
-# house_context attributes: since (iso), reason (str), latched (bool)
-# car_context attributes: eta (iso|None), minutes_left, distance_km, traffic_delay_min,
-#   battery, range_km, plugged, secured, problems (list), last_seen (iso)
+# --- Published attributes ----------------------------------------------------
+ATTR_SINCE: Final = "since"
+ATTR_REASON: Final = "reason"
+ATTR_LATCHED: Final = "latched"
+ATTR_ETA: Final = "eta"
+ATTR_MINUTES_LEFT: Final = "minutes_left"
+ATTR_DISTANCE_KM: Final = "distance_km"
+ATTR_TRAFFIC_DELAY_MIN: Final = "traffic_delay_min"
+ATTR_BATTERY: Final = "battery"
+ATTR_RANGE_KM: Final = "range_km"
+ATTR_PLUGGED: Final = "plugged"
+ATTR_SECURED: Final = "secured"
+ATTR_PROBLEMS: Final = "problems"
+ATTR_LAST_SEEN: Final = "last_seen"
+ATTR_ENTITIES: Final = "entities"
+ATTR_UNAVAILABLE_SENSORS: Final = "unavailable_sensors"
+ATTR_EXPIRES_AT: Final = "expires_at"
 
 # --- Services --------------------------------------------------------------------
 SERVICE_LIGHTS_OFF: Final = "lights_off"
@@ -135,4 +149,20 @@ FRONTEND_JS: Final = f"{URL_BASE}/dynamic-dashboard.js"
 CHIME_URL: Final = f"{URL_BASE}/chime.mp3"
 # Websocket command returning the entry's options + entity_id map:
 # {"type": "dynamic_dashboard/config"} -> {"options": {...}, "entities": {key: entity_id}}
-WS_CONFIG: Final = "dynamic_dashboard/config"
+WS_CONFIG: Final = f"{DOMAIN}/config"
+WS_OPTIONS: Final = "options"
+
+# Home Assistant fields and actions used by the frontend (no HA build dependency).
+ATTR_ENTITY_ID: Final = "entity_id"
+ATTR_FRIENDLY_NAME: Final = "friendly_name"
+ATTR_TEMPERATURE: Final = "temperature"
+ATTR_TEMPERATURE_UNIT: Final = "temperature_unit"
+ATTR_CALENDAR_MESSAGE: Final = "message"
+HA_BUTTON: Final = "button"
+HA_LIGHT: Final = "light"
+HA_LOCK: Final = "lock"
+HA_MEDIA_PLAYER: Final = "media_player"
+SERVICE_PRESS: Final = "press"
+SERVICE_LOCK: Final = "lock"
+SERVICE_TURN_ON: Final = "turn_on"
+SERVICE_TURN_OFF: Final = "turn_off"

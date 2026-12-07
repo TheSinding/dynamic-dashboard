@@ -1,7 +1,7 @@
 """Dashboard actions registered independently of the config entry lifecycle."""
 
 import probatio as p
-from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_OFF, STATE_ON
+from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 
@@ -29,8 +29,8 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def turn_off_lights(call: ServiceCall, entry: DashboardEntry) -> None:
         await call_targets(
             call,
-            "light",
-            SERVICE_TURN_OFF,
+            const.HA_LIGHT,
+            const.SERVICE_TURN_OFF,
             [
                 eid
                 for eid in entry.options.get(const.CONF_LIGHTS, [])
@@ -46,8 +46,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         await turn_off_lights(call, entry)
         await call_targets(
             call,
-            "media_player",
-            SERVICE_TURN_OFF,
+            const.HA_MEDIA_PLAYER,
+            const.SERVICE_TURN_OFF,
             [
                 eid
                 for eid in entry.options.get(const.CONF_MEDIA, [])
@@ -58,7 +58,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         if (lock := entry.options.get(const.CONF_CAR_LOCK)) and hass.states.is_state(
             lock, "unlocked"
         ):
-            await call_targets(call, "lock", "lock", [lock])
+            await call_targets(call, const.HA_LOCK, const.SERVICE_LOCK, [lock])
 
     async def snooze(call: ServiceCall) -> None:
         await loaded_entry().runtime_data.async_snooze(

@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { ATTR_BATTERY, ATTR_DISTANCE_KM, ATTR_MINUTES_LEFT } from './contract';
 
 const TAG = 'dynamic-dashboard-eta-banner';
 
@@ -24,9 +25,9 @@ class DynamicDashboardEtaBanner extends LitElement {
     const attributes = this.entity ? this.hass?.states[this.entity]?.attributes : undefined;
     if (!attributes) return nothing;
     const metrics = [
-      [attributes.minutes_left, '', ' min'],
-      [attributes.distance_km, '', ' km'],
-      [attributes.battery, 'Battery ', '%'],
+      [attributes[ATTR_MINUTES_LEFT], '', ' min'],
+      [attributes[ATTR_DISTANCE_KM], '', ' km'],
+      [attributes[ATTR_BATTERY], 'Battery ', '%'],
     ].flatMap(([value, prefix, unit]) =>
       typeof value === 'number' && Number.isFinite(value) ? [`${prefix}${value}${unit}`] : [],
     );

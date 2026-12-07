@@ -1,17 +1,20 @@
+import * as C from './contract';
+
 export type DashboardEntities = Readonly<Record<string, string | undefined>>;
 export type DashboardOptions = {
-  persons?: readonly string[];
-  weather?: string;
-  calendar?: string;
-  car_battery?: string;
-  car_range?: string;
-  car_cable?: string;
-  car_charging?: string;
-  car_lock?: string;
-  preheat?: string;
-  lights?: readonly string[];
-  media?: readonly string[];
-  pv_sensors?: readonly string[];
+  [C.CONF_PERSONS]?: readonly string[];
+  [C.CONF_WEATHER]?: string;
+  [C.CONF_CALENDAR]?: string;
+  [C.CONF_CAR_BATTERY]?: string;
+  [C.CONF_CAR_RANGE]?: string;
+  [C.CONF_CAR_CABLE]?: string;
+  [C.CONF_CAR_CHARGING]?: string;
+  [C.CONF_CAR_LOCK]?: string;
+  [C.CONF_PREHEAT]?: string;
+  [C.CONF_LIGHTS]?: readonly string[];
+  [C.CONF_MEDIA]?: readonly string[];
+  [C.CONF_DOORS]?: readonly string[];
+  [C.CONF_PV_SENSORS]?: readonly string[];
 };
 
 export type DashboardRegistry = {
@@ -20,9 +23,6 @@ export type DashboardRegistry = {
   areas?: Readonly<Record<string, { name: string } | undefined>>;
 };
 
-// Keys shared with custom_components/dynamic_dashboard/const.py.
-const KEY_HOUSE_CONTEXT = 'house_context';
-const LIGHTS_OFF_ACTION = 'dynamic_dashboard.lights_off';
 const headings = {
   morning: 'Morning',
   daytime: 'Daytime',
@@ -63,15 +63,17 @@ function lightCards(lights: readonly string[], registry: DashboardRegistry) {
 }
 
 export function buildDashboard(entities: DashboardEntities, options: DashboardOptions, registry: DashboardRegistry = {}) {
-  const entity = entities[KEY_HOUSE_CONTEXT];
-  const { car_context: car, lights_on, doors_open, all_clear } = entities;
-  const { weather, calendar, car_battery, car_range, car_cable, preheat } = options;
-  const pv = tiles(...options.pv_sensors ?? []);
-  const lightIds = options.lights ?? [];
+  const entity = entities[C.KEY_HOUSE_CONTEXT];
+  const { [C.KEY_CAR_CONTEXT]: car, [C.KEY_LIGHTS_ON]: lightsOn, [C.KEY_DOORS_OPEN]: doorsOpen,
+    [C.KEY_ALL_CLEAR]: allClear } = entities;
+  const { [C.CONF_WEATHER]: weather, [C.CONF_CALENDAR]: calendar, [C.CONF_CAR_BATTERY]: battery,
+    [C.CONF_CAR_RANGE]: range, [C.CONF_CAR_CABLE]: cable, [C.CONF_PREHEAT]: preheat } = options;
+  const pv = tiles(...options[C.CONF_PV_SENSORS] ?? []);
+  const lightIds = options[C.CONF_LIGHTS] ?? [];
   const lights = lightCards(lightIds, registry);
   const allOff = lightIds.length ? [{
     ...touchButton, name: 'All off', icon: 'mdi:lightbulb-off-outline',
-    tap_action: { action: 'perform-action', perform_action: LIGHTS_OFF_ACTION },
+    tap_action: { action: 'perform-action', perform_action: `${C.DOMAIN}.${C.SERVICE_LIGHTS_OFF}` },
   }] : [];
   const carTiles = (...ids: (string | undefined)[]) => car ? tiles(...ids).map((tile) => ({
     ...tile, visibility: [stateIs(car, 'home')],
@@ -79,19 +81,19 @@ export function buildDashboard(entities: DashboardEntities, options: DashboardOp
   const content = {
     morning: [
       ...(weather ? [{ type: 'weather-forecast', entity: weather, forecast_type: 'daily' }] : []),
-      ...tiles(calendar).map((tile) => ({ ...tile, state_content: 'message' })),
-      ...carTiles(car_battery, car_range), ...tiles(preheat, lights_on),
+      ...tiles(calendar).map((tile) => ({ ...tile, state_content: C.ATTR_CALENDAR_MESSAGE })),
+      ...carTiles(battery, range), ...tiles(preheat, lightsOn),
     ],
-    daytime: [...pv, ...carTiles(options.car_charging ?? car_cable), ...lights],
-    evening: [...lights, ...tiles(...options.media ?? [])],
-    leaving: [...tiles(lights_on), ...allOff, ...carTiles(car)],
+    daytime: [...pv, ...carTiles(options[C.CONF_CAR_CHARGING] ?? cable), ...lights],
+    evening: [...lights, ...tiles(...options[C.CONF_MEDIA] ?? [])],
+    leaving: [...tiles(lightsOn), ...allOff, ...carTiles(car)],
     arriving: lightIds.length ? [{
       ...touchButton, name: 'Lights on', icon: 'mdi:lightbulb-on-outline',
-      tap_action: { action: 'perform-action', perform_action: 'light.turn_on', target: { entity_id: [...lightIds] } },
-      visibility: [stateIs('sun.sun', 'below_horizon')],
+      tap_action: { action: 'perform-action', perform_action: `${C.HA_LIGHT}.${C.SERVICE_TURN_ON}`, target: { [C.ATTR_ENTITY_ID]: [...lightIds] } },
+      visibility: [stateIs(C.SUN_ENTITY_ID, 'below_horizon')],
     }] : [],
-    away: [...tiles(lights_on, doors_open), ...allOff, ...pv, ...carTiles(car)],
-    bedtime: all_clear ? tiles(all_clear) : [{ type: 'markdown', content: 'Time to wind down.' }],
+    away: [...tiles(lightsOn, doorsOpen), ...allOff, ...pv, ...carTiles(car)],
+    bedtime: allClear ? tiles(allClear) : [{ type: 'markdown', content: 'Time to wind down.' }],
   };
   return {
     views: [{
@@ -111,16 +113,16 @@ export function buildDashboard(entities: DashboardEntities, options: DashboardOp
           cards: [{
             type: 'custom:dynamic-dashboard-header',
             entity,
-            persons: options.persons ?? [],
-            ...(options.weather ? { weather: options.weather } : {}),
+            [C.CONF_PERSONS]: options[C.CONF_PERSONS] ?? [],
+            ...(weather ? { [C.CONF_WEATHER]: weather } : {}),
           }, ...(car ? [{
             type: 'custom:dynamic-dashboard-eta-banner',
             entity: car,
             visibility: [stateIs(car, 'heading_home')],
           }] : []), {
             type: 'custom:dynamic-dashboard-popup',
-            entities,
-            car_lock: options.car_lock,
+            [C.ATTR_ENTITIES]: entities,
+            [C.CONF_CAR_LOCK]: options[C.CONF_CAR_LOCK],
           }],
         },
         ...(Object.keys(headings) as (keyof typeof headings)[]).map((state) => ({

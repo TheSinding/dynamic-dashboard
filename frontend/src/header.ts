@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import * as C from './contract';
 import type { DashboardOptions } from './dashboard';
 
 const TAG = 'dynamic-dashboard-header';
@@ -9,9 +10,9 @@ type HeaderHass = {
   states: Record<string, {
     state: string;
     attributes: {
-      friendly_name?: string;
-      temperature?: number;
-      temperature_unit?: string;
+      [C.ATTR_FRIENDLY_NAME]?: string;
+      [C.ATTR_TEMPERATURE]?: number;
+      [C.ATTR_TEMPERATURE_UNIT]?: string;
     };
   } | undefined>;
 };
@@ -56,11 +57,11 @@ class DynamicDashboardHeader extends LitElement {
 
   render() {
     const states = this.hass?.states;
-    const { entity, weather, persons } = this.config;
+    const { entity, [C.CONF_WEATHER]: weather, [C.CONF_PERSONS]: persons } = this.config;
     const context = entity ? states?.[entity]?.state ?? 'unknown' : undefined;
     const weatherState = weather ? states?.[weather] : undefined;
-    const temperature = weatherState?.attributes.temperature;
-    const unit = weatherState?.attributes.temperature_unit ?? '';
+    const temperature = weatherState?.attributes[C.ATTR_TEMPERATURE];
+    const unit = weatherState?.attributes[C.ATTR_TEMPERATURE_UNIT] ?? '';
 
     return html`<ha-card>
       <time class="clock" datetime=${this.now.toISOString()}>${DynamicDashboardHeader.timeFormat.format(this.now)}</time>
@@ -72,7 +73,7 @@ class DynamicDashboardHeader extends LitElement {
         }</span>` : nothing}
         ${persons?.map((id) => {
           const person = states?.[id];
-          return html`<span class="chip">${person?.attributes.friendly_name ?? id}: ${person?.state ?? 'unknown'}</span>`;
+          return html`<span class="chip">${person?.attributes[C.ATTR_FRIENDLY_NAME] ?? id}: ${person?.state ?? 'unknown'}</span>`;
         })}
       </div>
     </ha-card>`;

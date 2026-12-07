@@ -58,4 +58,4 @@ def ws_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         and not entity.disabled_by
         and check_entity(entity.entity_id, POLICY_READ)
     }
-    connection.send_result(msg["id"], {"options": options, "entities": entities})
+    connection.send_result(msg["id"], {const.WS_OPTIONS: options, const.ATTR_ENTITIES: entities})

@@ -35,7 +35,7 @@ class PresenceSensor(DashboardOutputEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"unavailable_sensors": list(self.coordinator.data.presence.unavailable)}
+        return {const.ATTR_UNAVAILABLE_SENSORS: list(self.coordinator.data.presence.unavailable)}
 
 
 class CheckFlagSensor(DashboardOutputEntity, BinarySensorEntity):
@@ -55,7 +55,7 @@ class CarUnsecuredSensor(CheckFlagSensor):
     @property
     def extra_state_attributes(self) -> dict:
         car = self.coordinator.data.car
-        return {"problems": list(car.problems) if car is not None else []}
+        return {const.ATTR_PROBLEMS: list(car.problems) if car is not None else []}
 
 
 class CarPlugReminder(DashboardOutputEntity, BinarySensorEntity):

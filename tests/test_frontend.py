@@ -6,6 +6,8 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dynamic_dashboard.const import (
+    ATTR_ENTITIES,
+    CONF_CAR_CHARGING,
     CONF_CHIME_PLAYER,
     CONF_LIGHTS,
     CONF_PERSONS,
@@ -14,12 +16,17 @@ from custom_components.dynamic_dashboard.const import (
     FRONTEND_JS,
     KEY_HOUSE_CONTEXT,
     WS_CONFIG,
+    WS_OPTIONS,
 )
 
 
 async def test_websocket_returns_options_and_entity_ids(hass, hass_ws_client):
     """The strategy can retrieve options and renamed integration entities."""
-    options = {CONF_WEATHER: "weather.home", CONF_PERSONS: ["person.alex"]}
+    options = {
+        CONF_WEATHER: "weather.home",
+        CONF_PERSONS: ["person.alex"],
+        CONF_CAR_CHARGING: "sensor.charging",
+    }
     entry = MockConfigEntry(domain=DOMAIN, options=options)
     entry.add_to_hass(hass)
     assert await async_setup_component(hass, DOMAIN, {})
@@ -38,9 +45,9 @@ async def test_websocket_returns_options_and_entity_ids(hass, hass_ws_client):
     await client.send_json({"id": 1, "type": WS_CONFIG})
     reply = await client.receive_json()
     assert reply["success"]
-    assert reply["result"]["options"] == options
-    assert reply["result"]["entities"][KEY_HOUSE_CONTEXT] == context.entity_id
-    assert "other_context" not in reply["result"]["entities"]
+    assert reply["result"][WS_OPTIONS] == options
+    assert reply["result"][ATTR_ENTITIES][KEY_HOUSE_CONTEXT] == context.entity_id
+    assert "other_context" not in reply["result"][ATTR_ENTITIES]
 
 
 async def test_websocket_only_returns_readable_dashboard_sources(
@@ -67,7 +74,7 @@ async def test_websocket_only_returns_readable_dashboard_sources(
     await client.send_json({"id": 1, "type": WS_CONFIG})
     reply = await client.receive_json()
     assert reply["success"]
-    assert reply["result"] == {"options": {CONF_LIGHTS: ["light.shared"]}, "entities": {}}
+    assert reply["result"] == {WS_OPTIONS: {CONF_LIGHTS: ["light.shared"]}, ATTR_ENTITIES: {}}
 
 
 async def test_frontend_serves_javascript(hass, hass_client):
