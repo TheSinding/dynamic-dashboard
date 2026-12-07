@@ -107,6 +107,28 @@ async def test_user_flow_requires_a_tracker_when_car_entities_are_selected(
     assert result["step_id"] == "checks"
 
 
+async def test_behaviour_requires_whole_minutes_and_stores_canonical_time(
+    hass: HomeAssistant,
+) -> None:
+    flow = hass.config_entries.flow
+    result = await flow.async_init(c.DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow_id = result["flow_id"]
+    for values in (PEOPLE, {}, {}, {}):
+        result = await flow.async_configure(flow_id, values)
+
+    result = await flow.async_configure(flow_id, {c.CONF_QUIET_MINUTES: 1.5})
+    assert result["step_id"] == "behaviour"
+    assert result["errors"] == {c.CONF_QUIET_MINUTES: "whole_minutes_required"}
+
+    result = await flow.async_configure(
+        flow_id, {c.CONF_QUIET_MINUTES: 5.0, c.CONF_BEDTIME_START: "22:15"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].options[c.CONF_BEDTIME_START] == "22:15:00"
+    minutes = result["result"].options[c.CONF_QUIET_MINUTES]
+    assert isinstance(minutes, int) and minutes == 5
+
+
 async def test_options_flow_prefills_each_step_and_reloads_after_saving(
     hass: HomeAssistant,
 ) -> None:

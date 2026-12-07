@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
     OptionsFlowWithReload,
 )
 from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector as s
 
 from . import const as c
@@ -181,10 +182,21 @@ class _DashboardSteps(ConfigEntryBaseFlow):
 
     async def async_step_behaviour(self, user_input: _Input | None = None) -> ConfigFlowResult:
         """Set times, chime settings and other behaviour."""
+        errors = {}
         if user_input is not None:
-            self._draft.update(user_input)
-            return self._finish()
-        return self._show_step("behaviour", _BEHAVIOUR, last_step=True)
+            errors = {
+                key: "whole_minutes_required"
+                for key in _MINUTES
+                if not float(user_input[key]).is_integer()
+            }
+            if not errors:
+                self._draft.update(user_input)
+                self._draft.update({key: int(user_input[key]) for key in _MINUTES})
+                self._draft.update(
+                    {key: cv.time(user_input[key]).isoformat(timespec="seconds") for key in _TIMES}
+                )
+                return self._finish()
+        return self._show_step("behaviour", _BEHAVIOUR, user_input, errors, last_step=True)
 
     def _finish(self) -> ConfigFlowResult:
         raise NotImplementedError
