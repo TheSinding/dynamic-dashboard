@@ -23,6 +23,7 @@ CONF_CAR_ONLINE: Final = "car_online"  # binary_sensor.*
 CONF_CAR_BATTERY: Final = "car_battery"  # sensor.*
 CONF_CAR_RANGE: Final = "car_range"  # sensor.*
 CONF_CAR_CABLE: Final = "car_cable"  # binary_sensor.*
+CONF_CAR_CHARGING: Final = "car_charging"  # sensor.*
 CONF_CAR_LOCK: Final = "car_lock"  # lock.*
 CONF_CAR_COVERS: Final = "car_covers"  # list[str] cover.*
 CONF_CAR_NAV_ETA: Final = "car_nav_eta"  # sensor.* (timestamp)
@@ -36,6 +37,7 @@ CAR_KEYS: Final = (
     CONF_CAR_BATTERY,
     CONF_CAR_RANGE,
     CONF_CAR_CABLE,
+    CONF_CAR_CHARGING,
     CONF_CAR_LOCK,
     CONF_CAR_COVERS,
     CONF_CAR_NAV_ETA,

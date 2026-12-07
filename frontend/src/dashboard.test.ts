@@ -94,6 +94,15 @@ test('shows the next calendar event in a large tile, without calendar navigation
   expect(morning).not.toContainEqual(expect.objectContaining({ type: 'calendar' }));
 });
 
+test('daytime shows charging instead of cable when configured, only at home', () => {
+  const { daytime } = contextCards(fullEntities, { ...fullOptions, car_charging: 'sensor.charging' });
+  expect(daytime).toContainEqual(expect.objectContaining({
+    type: 'tile', entity: 'sensor.charging',
+    visibility: [{ condition: 'state', entity: 'sensor.car_context', state: 'home' }],
+  }));
+  expect(daytime).not.toContainEqual(expect.objectContaining({ entity: 'binary_sensor.cable' }));
+});
+
 test('uses positive home visibility on every car tile', () => {
   const sections = contextCards(fullEntities, fullOptions);
   const carIds = ['sensor.car_context', 'sensor.battery', 'sensor.range', 'binary_sensor.cable'];

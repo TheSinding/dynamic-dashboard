@@ -932,7 +932,7 @@ function Q(e, t, n = {}) {
 		],
 		daytime: [
 			...p,
-			..._(f),
+			..._(t.car_charging ?? f),
 			...h
 		],
 		evening: [...h, ...Z(...t.media ?? [])],

@@ -6,6 +6,7 @@ export type DashboardOptions = {
   car_battery?: string;
   car_range?: string;
   car_cable?: string;
+  car_charging?: string;
   car_lock?: string;
   preheat?: string;
   lights?: readonly string[];
@@ -81,7 +82,7 @@ export function buildDashboard(entities: DashboardEntities, options: DashboardOp
       ...tiles(calendar).map((tile) => ({ ...tile, state_content: 'message' })),
       ...carTiles(car_battery, car_range), ...tiles(preheat, lights_on),
     ],
-    daytime: [...pv, ...carTiles(car_cable), ...lights],
+    daytime: [...pv, ...carTiles(options.car_charging ?? car_cable), ...lights],
     evening: [...lights, ...tiles(...options.media ?? [])],
     leaving: [...tiles(lights_on), ...allOff, ...carTiles(car)],
     arriving: lightIds.length ? [{

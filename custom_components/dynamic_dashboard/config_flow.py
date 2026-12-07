@@ -58,6 +58,7 @@ _CAR = p.Schema(
         p.Optional(c.CONF_CAR_BATTERY): _entity("sensor"),
         p.Optional(c.CONF_CAR_RANGE): _entity("sensor"),
         p.Optional(c.CONF_CAR_CABLE): _entity("binary_sensor"),
+        p.Optional(c.CONF_CAR_CHARGING): _entity("sensor"),
         p.Optional(c.CONF_CAR_LOCK): _entity("lock"),
         p.Optional(c.CONF_CAR_COVERS): _entity("cover", multiple=True),
         p.Optional(c.CONF_CAR_NAV_ETA): _entity("sensor", device_class="timestamp"),

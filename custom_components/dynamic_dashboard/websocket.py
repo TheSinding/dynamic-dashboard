@@ -20,6 +20,7 @@ _DASHBOARD_OPTIONS = (
     const.CONF_CAR_BATTERY,
     const.CONF_CAR_RANGE,
     const.CONF_CAR_CABLE,
+    const.CONF_CAR_CHARGING,
     const.CONF_CAR_LOCK,
 )
 

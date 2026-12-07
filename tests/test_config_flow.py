@@ -19,6 +19,7 @@ CAR = {
     c.CONF_CAR_BATTERY: "sensor.car_battery",
     c.CONF_CAR_RANGE: "sensor.car_range",
     c.CONF_CAR_CABLE: "binary_sensor.charge_cable",
+    c.CONF_CAR_CHARGING: "sensor.charging",
     c.CONF_CAR_LOCK: "lock.car",
     c.CONF_CAR_COVERS: ["cover.trunk", "cover.windows"],
     c.CONF_CAR_NAV_ETA: "sensor.car_eta",
