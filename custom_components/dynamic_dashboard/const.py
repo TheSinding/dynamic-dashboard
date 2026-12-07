@@ -8,6 +8,7 @@ from typing import Final
 
 DOMAIN: Final = "dynamic_dashboard"
 DEFAULT_NAME: Final = "Dynamic Dashboard"
+SUN_ENTITY_ID: Final = "sun.sun"
 
 # --- Config keys (stored in ConfigEntry.options) ------------------------------
 # People & presence
