@@ -21,6 +21,7 @@ from .const import (
     URL_BASE,
 )
 from .coordinator import DashboardCoordinator, DashboardEntry
+from .services import async_register_services
 from .websocket import async_register_websocket
 
 PLATFORMS = (
@@ -40,7 +41,7 @@ _CAR_ENTITY_KEYS = {
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up the dashboard's frontend integration."""
+    """Set up global dashboard assets, websocket command and actions."""
     root = Path(__file__).parent
     await hass.http.async_register_static_paths(
         [
@@ -50,6 +51,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     frontend.add_extra_js_url(hass, FRONTEND_JS)
     async_register_websocket(hass)
+    async_register_services(hass)
     return True
 
 
