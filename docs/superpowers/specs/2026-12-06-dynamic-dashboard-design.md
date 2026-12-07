@@ -63,13 +63,14 @@ All steps are editable later through **Options**. Entity selectors filter by dom
 | | entry door (binary_sensor door) | `binary_sensor.front_door_contact_contact` |
 | 2. Car (optional, skippable) | location tracker | `device_tracker.fabia_location` |
 | | speed, online, battery, range, charge cable | `sensor.fabia_speed`, `binary_sensor.fabia_status`, `sensor.fabia_battery_level`, `sensor.fabia_battery_range`, `binary_sensor.fabia_charge_cable` |
+| | optional charging status (`sensor.*`) | charging state, distinct from cable connection |
 | | lock; windows/trunk/frunk covers (multi) | `lock.fabia_lock`; `cover.fabia_windows`, `cover.fabia_trunk`, `cover.fabia_frunk` |
 | | nav ETA, nav distance, traffic delay, route tracker | `sensor.fabia_time_to_arrival`, `sensor.fabia_distance_to_arrival`, `sensor.fabia_traffic_delay`, `device_tracker.fabia_route` |
 | 3. Bedtime checks | lights (multi) | user picks downstairs lights, incl. area-less bulbs |
 | | doors (multi) | front, basement, conservatory, garage contacts |
 | | media players (multi) | living room TV(s), hallway speaker, kitchen |
 | 4. Dashboard content (optional) | weather, calendar, PV sensors (multi), pre-heat status entity | chosen at setup |
-| 5. Behaviour | bedtime window start/end (21:00/02:00), bedtime latch end (05:30), morning window (05:30–09:00), quiet minutes (10), arriving minutes (10), leaving minutes (2), snooze minutes (30), plug threshold % (50), plug reminder delay min (10), chime player + fallback player, chime volume (0.3), fast car polling (on) | defaults shown |
+| 5. Behaviour | bedtime window start/end (21:00/02:00), bedtime latch end (05:30), morning window (05:30–09:00), quiet minutes (10), arriving minutes (10), leaving minutes (2), snooze minutes (30), plug threshold % (50), plug reminder delay min (10), chime player + fallback player, chime volume (0.3), fast car polling (off) | defaults shown |
 
 Validation: at least one person and one presence sensor; car step either skipped entirely or location tracker given.
 
@@ -116,7 +117,7 @@ Attributes: `eta`, `minutes_left`, `distance_km`, `traffic_delay_min`, `battery`
 
 ### Fast polling while driving
 
-When enabled: while car not `home` and (online on or speed > 0), coordinator calls `homeassistant.update_entity` on tracker, speed and nav entities every 60 s. Stops when parked/home so the car can sleep. Must be verified during implementation that this triggers a fresh Tesla Fleet fetch; if not, the option is removed and documented.
+Off by default. Enable in Options only after the [live Tesla Fleet probe](../../../README.md#fast-car-polling) confirms that `homeassistant.update_entity` retrieves fresh data. When enabled, the coordinator refreshes the tracker, speed and nav entities every 60 s while the car is not `home` and either online or moving. Polling stops at home or when the car is no longer online or moving. Leave it off if the probe fails.
 
 ## Unit 5 — Checks
 
@@ -141,7 +142,7 @@ Entities:
 Services:
 - `dynamic_dashboard.lights_off` — turn off configured lights that are on.
 - `dynamic_dashboard.good_night` — `lights_off`, turn off media that is on, lock car if unlocked. Does not touch doors or charging.
-- `dynamic_dashboard.snooze` — turn on bedtime snooze (optional `minutes`).
+- `dynamic_dashboard.snooze` — turn on bedtime snooze (optional `minutes`, up to the same 1,440-minute maximum as Options).
 
 Chime: when `house_context` enters `bedtime` or `car_plug_reminder` turns on, and chime switch is on, play the bundled chime (`/dynamic_dashboard/chime.mp3`) on the chime player at chime volume, falling back to the fallback player if the first is unavailable. Once per transition.
 
@@ -149,7 +150,7 @@ Chime: when `house_context` enters `bedtime` or `car_plug_reminder` turns on, an
 
 One bundle `dynamic-dashboard.js`, served by the integration and registered with `add_extra_js_url`. No dependency on Bubble Card or other HACS cards.
 
-**Dashboard strategy** `custom:dynamic-dashboard`: user adds a dashboard and picks "Dynamic dashboard". The strategy finds the integration's entities (via entity registry, platform `dynamic_dashboard`) and generates one sections view, `max_columns: 1`:
+**Dashboard strategy** `custom:dynamic-dashboard`: user adds a dashboard and picks "Dynamic dashboard". The strategy uses the integration's WebSocket command to get readable entity IDs from the entity registry (platform `dynamic_dashboard`) and readable dashboard options. It generates one sections view, `max_columns: 1`:
 
 ```
 dynamic-dashboard-header     clock, date, weather, context chip, people
@@ -160,8 +161,8 @@ dynamic-dashboard-popup      bedtime + car-plug modals
 
 | Context | Content (standard tile/entity cards where possible) |
 |---|---|
-| morning | weather, calendar, car battery/range (if car home), pre-heat status, lights on |
-| daytime | PV sensors, car charging (if home), configured lights grouped by area |
+| morning | weather, next calendar event on a large tile, car battery/range (if car home), pre-heat status, lights on |
+| daytime | PV sensors, charging state (if home; cable status when no charging sensor is configured), configured lights grouped by area |
 | evening | configured lights grouped by area, media players |
 | leaving | "Heading out?", lights on + [All off], car status |
 | arriving | "Welcome home", lights [On] (after sunset) |
@@ -171,7 +172,7 @@ dynamic-dashboard-popup      bedtime + car-plug modals
 Rules: car card only when `car_context == home`; ETA banner shows in every context. Touch targets ≥ 64 px. Portrait layout.
 
 **Pop-up card** `dynamic-dashboard-popup` (full-screen modal over the dashboard):
-- *Bedtime*: opens when `house_context` becomes `bedtime`, closes when it leaves. Rows only if relevant: lights on [Off], car needs plug (reminder), car unsecured [Lock], doors open (reminder), media on [Off]. Buttons [🌙 Good night] → `good_night`, [Not yet] → `snooze`. Closing manually = snooze. All clear → "All good — sleep well".
+- *Bedtime*: opens while `house_context` is `bedtime` and snooze is off. Closes when the context leaves bedtime or snooze turns on, and reopens when snooze turns off if still at bedtime. Rows only if relevant: lights on [Off], car needs plug (reminder), car unsecured [Lock], doors open (reminder), media on [Off]. Buttons [🌙 Good night] → `good_night`, [Not yet] → `snooze`. Closing manually = snooze. All clear → "All good — sleep well".
 - *Car plug*: opens when `car_plug_reminder` on and not bedtime. [OK] → dismiss button.
 - One modal at a time; bedtime wins.
 
