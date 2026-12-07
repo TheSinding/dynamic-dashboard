@@ -923,11 +923,10 @@ function Q(e, t, n = {}) {
 				entity: c,
 				forecast_type: "daily"
 			}] : [],
-			...l ? [{
-				type: "calendar",
-				entities: [l],
-				initial_view: "listWeek"
-			}] : [],
+			...Z(l).map((e) => ({
+				...e,
+				state_content: "message"
+			})),
 			..._(u, d),
 			...Z(ee, a)
 		],

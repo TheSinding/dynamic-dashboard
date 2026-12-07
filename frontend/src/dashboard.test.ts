@@ -67,7 +67,6 @@ test('fills each context with its configured information and controls', () => {
   const sections = contextCards(fullEntities, fullOptions);
   const content = Object.fromEntries(Object.entries(sections).map(([context, cards]) => [context,
     cards.flatMap((card) => {
-      if (card.type === 'calendar' && 'entities' in card) return card.entities;
       if (['tile', 'weather-forecast'].includes(card.type) && 'entity' in card && card.entity) return [card.entity];
       return [];
     }).sort(),
@@ -83,6 +82,16 @@ test('fills each context with its configured information and controls', () => {
   });
   expect(sections.leaving).toContainEqual(expect.objectContaining({ type: 'heading', heading: 'Heading out?' }));
   expect(sections.arriving).toContainEqual(expect.objectContaining({ type: 'heading', heading: 'Welcome home' }));
+});
+
+test('shows the next calendar event in a large tile, without calendar navigation', () => {
+  const { morning } = contextCards(fullEntities, fullOptions);
+  expect(morning).toContainEqual(expect.objectContaining({
+    type: 'tile', entity: 'calendar.family', state_content: 'message',
+    grid_options: { columns: 6, rows: 2 },
+    icon_tap_action: { action: 'none' },
+  }));
+  expect(morning).not.toContainEqual(expect.objectContaining({ type: 'calendar' }));
 });
 
 test('uses positive home visibility on every car tile', () => {

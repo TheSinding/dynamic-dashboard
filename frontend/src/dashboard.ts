@@ -78,7 +78,7 @@ export function buildDashboard(entities: DashboardEntities, options: DashboardOp
   const content = {
     morning: [
       ...(weather ? [{ type: 'weather-forecast', entity: weather, forecast_type: 'daily' }] : []),
-      ...(calendar ? [{ type: 'calendar', entities: [calendar], initial_view: 'listWeek' }] : []),
+      ...tiles(calendar).map((tile) => ({ ...tile, state_content: 'message' })),
       ...carTiles(car_battery, car_range), ...tiles(preheat, lights_on),
     ],
     daytime: [...pv, ...carTiles(car_cable), ...lights],
