@@ -6,6 +6,7 @@ export type DashboardOptions = {
   car_battery?: string;
   car_range?: string;
   car_cable?: string;
+  car_lock?: string;
   preheat?: string;
   lights?: readonly string[];
   media?: readonly string[];
@@ -115,7 +116,11 @@ export function buildDashboard(entities: DashboardEntities, options: DashboardOp
             type: 'custom:dynamic-dashboard-eta-banner',
             entity: car,
             visibility: [stateIs(car, 'heading_home')],
-          }] : [])],
+          }] : []), {
+            type: 'custom:dynamic-dashboard-popup',
+            entities,
+            car_lock: options.car_lock,
+          }],
         },
         ...(Object.keys(headings) as (keyof typeof headings)[]).map((state) => ({
           type: 'grid',
